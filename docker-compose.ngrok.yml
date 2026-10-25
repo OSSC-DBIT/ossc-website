@@ -1,0 +1,18 @@
+# Temporary public HTTPS access through ngrok, until the server has its own domain and TLS.
+#   docker compose -f docker-compose.yml -f docker-compose.ngrok.yml up -d
+# Needs NGROK_AUTHTOKEN and NGROK_URL in .env, and APP_URL set to the same URL.
+services:
+  ngrok:
+    image: ngrok/ngrok:3.39.13-alpine
+    restart: unless-stopped
+    command: ["http", "http://nginx:80", "--url", "${NGROK_URL:?set NGROK_URL in .env}", "--log", "stdout"]
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:?set NGROK_AUTHTOKEN in .env}
+    depends_on:
+      - nginx
+    networks: [internal]
+
+  nginx:
+    # With ngrok in front, keep nginx off the public network: localhost only.
+    ports: !override
+      - "127.0.0.1:${HTTP_PORT:-80}:80"

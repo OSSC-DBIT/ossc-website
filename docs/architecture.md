@@ -1,0 +1,86 @@
+# Architecture
+
+## Overview
+
+```
+                      ┌──────────────────────────── Docker network "internal" ────────────────────────────┐
+browser ── :80 ──► nginx ── /api, /uploads ──► backend (Express 5, :4000) ──► MongoDB 8 (content, applications)
+                    │                              │                      └─► Redis 8 (OAuth state, rate limits, caches)
+                    │                              └─► GitHub API, OAuth providers, Resend / SMTP
+                    └── everything else ─────► frontend (Next.js 16, :3000) ── server-side fetch ──► backend
+```
+
+- **nginx** is the only container with a published port. It adds security headers, per-IP rate limits, gzip and long caching for static assets, and serves a "Back in a moment" page while a container restarts. It re-resolves container names, so recreating a container does not need an nginx restart.
+- **frontend** renders every public page on the server on each request (content is edited live), and serves the admin panel as a client-side app.
+- **backend** is a JSON API. It owns validation, sessions, OAuth, the captcha, emails, uploads, and the GitHub sync.
+- **MongoDB** holds all data. **Redis** holds rate-limit counters, OAuth state, captcha challenges and GitHub caches; it is safe to lose.
+
+## Repository layout
+
+```
+backend/
+  src/
+    app.js                 Express app: helmet, origin check, routes, error handler
+    server.js              Startup: config checks, DB, Redis, background jobs
+    config.js              Every environment variable, in one place
+    db.js                  Mongo connection and first-admin bootstrap
+    middleware/auth.js     Admin and applicant sessions (JWT in httpOnly cookies)
+    models/                Mongoose models: Admin, Applicant, Application, Contributor, Event, Member, Project, Settings
+    routes/                One router per area (see docs/api.md)
+    services/              github.js (org data), contributions.js (member PR sync), captcha.js, oauth.js, applicants.js
+    lib/                   validators.js (zod schemas), crud.js (generic admin CRUD), limiter.js, kv.js (Redis), mailer.js, usn.js, application.js
+    scripts/               create-admin, sync-contributions
+  test/                    vitest + supertest against an in-memory MongoDB
+frontend/
+  src/
+    app/(site)/            Public pages: home, events, oss, members, apply, privacy, terms
+    app/admin/             Admin login and panel pages
+    components/site/       Public UI: header, footer, cards, OSS explorer, home sections
+    components/admin/      Admin shell, resource manager, form controls
+    components/apply/      Sign-in, application form, captcha
+    components/ui/         shadcn/ui primitives
+    components/*.tsx       Vendored React Bits effects (Aurora, MagicBento, FlowingMenu, LogoLoop, ...)
+    lib/                   API clients (server and browser), types, helpers
+nginx/conf.d/ossc.conf     Reverse proxy config
+scripts/                   e2e.mjs, check-oauth.mjs, shot.mjs and crop.mjs (screenshots for UI review)
+docker-compose*.yml        Base stack and optional overlays
+```
+
+## Requests
+
+**Public page.** The browser asks nginx for `/members`. nginx forwards to the frontend, which fetches `/api/settings`, `/api/members` and `/api/contributions` from the backend over the internal network (`API_INTERNAL_URL`), renders HTML, and returns it. No database access happens in the frontend.
+
+**Admin action.** The admin panel calls `/api/...` from the browser with the `ossc_session` cookie. The backend checks the cookie (`requireAuth`), checks that the request's `Origin` is the site itself (CSRF defence on top of the `SameSite=Strict` admin cookie), validates the body with zod, and writes to MongoDB.
+
+**Applicant sign-in.** `/api/apply/oauth/<provider>/start` stores a random state in Redis and redirects to the provider. The callback verifies the state, exchanges the code, reads the verified email and account ID, finds or links the applicant, and sets the `ossc_applicant` cookie (`SameSite=Lax`, because it is set at the end of a redirect that starts on the provider's site). GitHub and LinkedIn are read from these connected identities, never from form input.
+
+**Application submit.** The form requests a captcha challenge bound to the applicant, a Web Worker solves the SHA-256 proof of work, and the server checks it is fresh, unused and theirs, plus the honeypot field, timing, consent and all the USN rules, before saving.
+
+## Background jobs
+
+Started by `server.js` in the backend process:
+
+- **Contribution sync**, every `CONTRIBUTIONS_SYNC_HOURS`. Reads the org member list, searches each member's merged public PRs, keeps only repositories owned by other organizations, and stores them on `Contributor` documents. Core members found this way are imported into Members. Can also be started from Admin > Contributors or `npm run sync-contributions`.
+- **GitHub org cache**, refreshed on demand with a `GITHUB_CACHE_MINUTES` TTL and a 24-hour stale fallback.
+
+## Data model
+
+| Collection | Holds |
+| --- | --- |
+| `settings` | One document (`key: "site"`) with all site content and the recruitment window. |
+| `admins` | Admin accounts (bcrypt password hashes). |
+| `applicants` | People who signed in on `/apply`, with their linked OAuth identities. |
+| `applications` | One per applicant: academic details, connected profiles, consent record, status and review history. |
+| `members` | People on the Members page, by group (core, member, mentor, faculty, alumni). |
+| `events`, `projects` | Events and curated club projects. |
+| `contributors` | Tracked GitHub users and their synced merged pull requests. |
+
+## Security measures
+
+- Sessions are JWTs in `httpOnly` cookies: `SameSite=Strict` for admins, `Lax` for applicants; `Secure` and HSTS with `COOKIE_SECURE=true`.
+- Write requests must come from the site's own origin or `APP_URL`.
+- Rate limits at two layers: nginx per IP, and the backend in Redis (login, OAuth, captcha, submissions).
+- Every request body is validated with a zod schema before it reaches the database.
+- Uploads are images only, size-capped, stored with random file names, and served with `nosniff`.
+- CSV exports neutralise spreadsheet formulas.
+- MongoDB and Redis are never published on the host.

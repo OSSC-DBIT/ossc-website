@@ -1,0 +1,8 @@
+# Run behind a TLS reverse proxy on the same host (Caddy, host nginx, Traefik).
+#   docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d
+# nginx is bound to 127.0.0.1:${HTTP_PORT} only, so the site is reachable from outside
+# through the proxy (ports 80/443) and never over plain HTTP directly. See docs/domain.md.
+services:
+  nginx:
+    ports: !override
+      - "127.0.0.1:${HTTP_PORT:-8080}:80"

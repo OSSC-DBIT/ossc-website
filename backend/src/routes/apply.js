@@ -1,0 +1,268 @@
+import { Router } from 'express';
+import { config } from '../config.js';
+import { Application } from '../models/Application.js';
+import { getSiteSettings } from '../models/Settings.js';
+import {
+  APPLICANT_COOKIE,
+  applicantCookieOptions,
+  optionalApplicant,
+  requireApplicant,
+  signApplicantToken,
+} from '../middleware/auth.js';
+import { kv } from '../lib/kv.js';
+import { limiter } from '../lib/limiter.js';
+import { HttpError } from '../lib/util.js';
+import {
+  COURSES,
+  DECIDED_STATUSES,
+  EXTRA_LABELS,
+  MAX_LANGUAGES,
+  NO_LANGUAGE,
+  OTHER_COURSE,
+  PROGRAMMING_LANGUAGES,
+  YEARS,
+  isDecided,
+  isValidEmail,
+  maskEmail,
+  studentIdLabel,
+  validateApplication,
+  windowState,
+} from '../lib/application.js';
+import { BRANCH_USN_CODES, USN_COLLEGE_CODE } from '../lib/usn.js';
+import { OAuthError, beginAuth, completeAuth, enabledProviders, isProvider } from '../services/oauth.js';
+import { LinkError, connect, describe, disconnect, signIn } from '../services/applicants.js';
+import { issueChallenge, verifyCaptcha } from '../services/captcha.js';
+
+export const applyRouter = Router();
+
+const oauthLimiter = limiter({ name: 'oauth-ip', windowMs: 15 * 60 * 1000, limit: 60, message: 'Too many sign-in attempts. Try again later.' });
+const submitLimiter = limiter({ name: 'apply-ip', windowMs: 60 * 60 * 1000, limit: 30, message: 'Too many submissions. Try again later.' });
+
+const OAUTH_COOKIE = 'ossc_oauth';
+const OAUTH_TTL_SECONDS = 10 * 60;
+const SESSION_MS = 2 * 60 * 60 * 1000;
+const oauthCookieOptions = () => ({ ...applicantCookieOptions(OAUTH_TTL_SECONDS * 1000), path: '/api/apply/oauth' });
+const PROFILE_PROVIDERS = ['github', 'linkedin'];
+
+/** Back to the apply page with a short code the frontend turns into a message. */
+const backTo = (res, key, code) => res.redirect(303, `/apply?${key}=${encodeURIComponent(code)}`);
+
+/** Public: form options, sign-in providers, captcha site key and the recruitment window. */
+applyRouter.get('/options', async (_req, res) => {
+  const settings = await getSiteSettings();
+  res.json({
+    window: windowState(settings.recruitment),
+    providers: enabledProviders(),
+    profileProviders: enabledProviders().filter((p) => PROFILE_PROVIDERS.includes(p)),
+    policyVersion: config.policyVersion,
+    years: YEARS,
+    courses: [...COURSES, OTHER_COURSE],
+    extraLabels: EXTRA_LABELS,
+    languages: PROGRAMMING_LANGUAGES,
+    noLanguage: NO_LANGUAGE,
+    maxLanguages: MAX_LANGUAGES,
+    usn: { collegeCode: USN_COLLEGE_CODE, branchCodes: BRANCH_USN_CODES },
+    whatsapp: settings.links?.whatsapp || '',
+    discord: settings.links?.discord || '',
+  });
+});
+
+/**
+ * Step 1: send the browser to the provider. A full-page navigation, not a fetch.
+ * ?mode=connect links the account to the signed-in applicant instead of signing in.
+ */
+applyRouter.get('/oauth/:provider/start', oauthLimiter, async (req, res) => {
+  const { provider } = req.params;
+  if (!isProvider(provider) || !enabledProviders().includes(provider)) return backTo(res, 'error', 'provider_unavailable');
+
+  let mode = 'signin';
+  let applicantId = '';
+  if (req.query.mode === 'connect') {
+    const current = await optionalApplicant(req);
+    if (!current) return backTo(res, 'error', 'session_expired');
+    mode = 'connect';
+    applicantId = String(current._id);
+  }
+
+  const { url, state, verifier } = beginAuth(provider);
+  // State lives server-side (single use) and is also bound to this browser by a cookie,
+  // so a callback URL replayed in another browser, or a login CSRF, is refused.
+  await kv.setJson(`oauth:state:${state}`, { provider, verifier, mode, applicantId }, OAUTH_TTL_SECONDS);
+  res.cookie(OAUTH_COOKIE, state, oauthCookieOptions());
+  res.set('Cache-Control', 'no-store');
+  res.redirect(302, url);
+});
+
+/** Step 2: provider redirects back here with ?code&state. */
+applyRouter.get('/oauth/:provider/callback', oauthLimiter, async (req, res) => {
+  const { provider } = req.params;
+  const { code, state, error } = req.query;
+  const { maxAge: _m, ...clearOpts } = oauthCookieOptions();
+  res.clearCookie(OAUTH_COOKIE, clearOpts);
+
+  if (typeof error === 'string') return backTo(res, 'error', 'cancelled');
+  if (!isProvider(provider) || typeof code !== 'string' || typeof state !== 'string' || !code || !state) {
+    return backTo(res, 'error', 'invalid_request');
+  }
+  if (req.cookies?.[OAUTH_COOKIE] !== state) return backTo(res, 'error', 'state_mismatch');
+
+  const raw = await kv.take(`oauth:state:${state}`);
+  const saved = raw ? JSON.parse(raw) : null;
+  if (!saved || saved.provider !== provider) return backTo(res, 'error', 'expired');
+
+  try {
+    const profile = await completeAuth(provider, code, saved.verifier);
+    if (!isValidEmail(profile.email)) throw new OAuthError('unverified_email');
+
+    if (saved.mode === 'connect') {
+      // The session must still be the one that started the connect flow.
+      const current = await optionalApplicant(req);
+      if (!current || String(current._id) !== saved.applicantId) throw new LinkError('session_expired');
+      await connect(current._id, profile);
+      return backTo(res, 'connected', provider);
+    }
+
+    const { applicant, linked } = await signIn(profile);
+    res.cookie(APPLICANT_COOKIE, signApplicantToken(applicant._id), applicantCookieOptions(SESSION_MS));
+    return linked ? backTo(res, 'linked', provider) : res.redirect(303, '/apply');
+  } catch (err) {
+    if (err instanceof LinkError) return backTo(res, 'error', err.code);
+    if (!(err instanceof OAuthError) || err.code === 'provider_error' || err.code === 'token_exchange_failed') {
+      if (!config.isTest) console.error(`[ossc] ${provider} sign-in failed:`, err.message);
+    }
+    return backTo(res, 'error', err instanceof OAuthError ? err.code : 'provider_error');
+  }
+});
+
+applyRouter.post('/logout', (_req, res) => {
+  const { maxAge: _ignored, ...opts } = applicantCookieOptions();
+  res.clearCookie(APPLICANT_COOKIE, opts);
+  res.status(204).end();
+});
+
+applyRouter.get('/mine', requireApplicant, async (req, res) => {
+  const application = await Application.findOne({ applicant: req.applicant._id }).lean();
+  res.json({ ...describe(req.applicant), application });
+});
+
+/**
+ * Captcha challenge for the signed-in applicant. Rate-limited, and each challenge is single use
+ * and bound to the applicant, so challenges cannot be farmed and shared.
+ */
+const captchaLimiter = limiter({ name: 'captcha-ip', windowMs: 15 * 60 * 1000, limit: 60, message: 'Too many captcha requests. Try again later.' });
+applyRouter.post('/captcha', requireApplicant, captchaLimiter, async (req, res) => {
+  res.json(await issueChallenge(req.applicant._id));
+});
+
+/** Unlink a connected account. */
+applyRouter.delete('/identities/:provider', requireApplicant, async (req, res) => {
+  if (!isProvider(req.params.provider)) throw new HttpError(404, 'Not found');
+  try {
+    const applicant = await disconnect(req.applicant._id, req.params.provider);
+    res.json(describe(applicant));
+  } catch (err) {
+    if (!(err instanceof LinkError)) throw err;
+    const messages = {
+      not_linked: 'That account is not connected.',
+      last_identity: 'You need at least one way to sign in. Connect another account first.',
+      profile_required: 'Your application needs GitHub or LinkedIn connected. Connect the other one first.',
+    };
+    throw new HttpError(400, messages[err.code] || 'Could not disconnect that account.');
+  }
+});
+
+/** The GitHub / LinkedIn snapshot stored with the application, taken from linked identities only. */
+function profileSnapshot(applicant) {
+  const gh = applicant.identity('github');
+  const li = applicant.identity('linkedin');
+  return {
+    github: gh ? { providerId: gh.providerId, login: gh.login, url: gh.profileUrl, email: gh.email } : undefined,
+    linkedin: li ? { providerId: li.providerId, name: li.name, email: li.email } : undefined,
+  };
+}
+
+applyRouter.post(
+  '/',
+  requireApplicant,
+  submitLimiter,
+  async (req, res) => {
+    const applicant = req.applicant;
+    // Enforced server-side, not just hidden in the UI.
+    const settings = await getSiteSettings();
+    const win = windowState(settings.recruitment);
+    if (!win.open) throw new HttpError(403, win.message);
+
+    // Cheap checks first, so a bad form does not burn the single-use captcha token.
+    const row = validateApplication(req.body);
+
+    const profiles = profileSnapshot(applicant);
+    const available = enabledProviders().filter((p) => PROFILE_PROVIDERS.includes(p));
+    if (available.length && !profiles.github && !profiles.linkedin) {
+      throw new HttpError(400, 'Connect your GitHub or LinkedIn account before submitting.', { profiles: 'Connect GitHub or LinkedIn' });
+    }
+
+    // Honeypot: a field hidden from people. Anything in it means a form-filling bot.
+    if (typeof req.body?.website === 'string' && req.body.website.trim() !== '') {
+      throw new HttpError(400, 'Please complete the captcha again.', { captcha: 'Please complete the captcha again.' });
+    }
+
+    const captcha = await verifyCaptcha(req.body?.captcha, applicant._id);
+    if (!captcha.ok) {
+      const msg = captcha.reason === 'too-fast'
+        ? 'That was quicker than a person can fill the form. Please wait a moment and submit again.'
+        : 'Please complete the captcha again.';
+      throw new HttpError(400, msg, { captcha: msg });
+    }
+
+    const existing = await Application.findOne({ applicant: applicant._id }).lean();
+    // A reviewer's decision is final for the drive; resubmitting must not reset it.
+    if (existing && isDecided(existing.status)) {
+      throw new HttpError(409, `Your application has already been ${existing.status}, so it can no longer be edited.`);
+    }
+
+    // Same USN or phone under a different applicant means a second application. Refuse, don't merge.
+    for (const field of ['usn', 'phone']) {
+      const dup = await Application.findOne({ [field]: row[field], applicant: { $ne: applicant._id } }, { email: 1 }).lean();
+      if (dup) {
+        const label = field === 'usn' ? studentIdLabel(row.year, row.entryType) : 'mobile number';
+        throw new HttpError(
+          409,
+          `That ${label} is already registered under ${maskEmail(dup.email)}. Sign in with that account to update it, or contact the core team.`,
+          { [field]: 'Already registered' },
+        );
+      }
+    }
+
+    const doc = {
+      ...row,
+      email: applicant.primaryEmail,
+      github: profiles.github,
+      linkedin: profiles.linkedin,
+      consent: { acceptedAt: new Date(), version: config.policyVersion },
+    };
+
+    if (existing) {
+      // Conditional on status so a decision made between the read and the write still wins.
+      const unset = {};
+      if (!profiles.github) unset.github = 1;
+      if (!profiles.linkedin) unset.linkedin = 1;
+      const set = Object.fromEntries(Object.entries(doc).filter(([, v]) => v !== undefined));
+      const updated = await Application.findOneAndUpdate(
+        { _id: existing._id, status: { $nin: DECIDED_STATUSES } },
+        { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
+        { returnDocument: 'after', runValidators: true },
+      );
+      if (!updated) throw new HttpError(409, 'Your application was just decided by a reviewer, so it can no longer be edited.');
+      return res.json({ application: updated, created: false, whatsapp: settings.links?.whatsapp || '' });
+    }
+
+    const created = await Application.create({ ...doc, applicant: applicant._id, status: 'pending' });
+    res.status(201).json({ application: created, created: true, whatsapp: settings.links?.whatsapp || '' });
+  },
+);
+
+/** Withdraw: deletes the applicant's own application. */
+applyRouter.delete('/mine', requireApplicant, async (req, res) => {
+  await Application.deleteOne({ applicant: req.applicant._id });
+  res.status(204).end();
+});

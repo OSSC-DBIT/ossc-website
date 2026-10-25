@@ -1,0 +1,223 @@
+export interface Links {
+  github: string;
+  discord: string;
+  linkedin: string;
+  whatsapp: string;
+  instagram: string;
+  youtube: string;
+}
+
+export interface SiteSettings {
+  name: string;
+  shortName: string;
+  tagline: string;
+  college: string;
+  department: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  about: string;
+  mission: string;
+  vision: string;
+  location: string;
+  hours: string;
+  email: string;
+  links: Links;
+  recruitment: { open: boolean; closesAt: string; closedMessage: string };
+  stats: { value: string; label: string }[];
+  domains: { title: string; description: string; tags: string[] }[];
+  highlights: { title: string; description: string }[];
+  faqs: { q: string; a: string }[];
+  achievements: { title: string; description: string; date: string; link: string }[];
+}
+
+export interface EventItem {
+  _id: string;
+  title: string;
+  slug: string;
+  summary: string;
+  description: string;
+  date: string;
+  endDate?: string | null;
+  location: string;
+  mode: 'offline' | 'online' | 'hybrid';
+  category: string;
+  coverImage: string;
+  registrationUrl: string;
+  tags: string[];
+  featured: boolean;
+  published: boolean;
+}
+
+export type MemberGroup = 'faculty' | 'core' | 'mentor' | 'member' | 'alumni';
+
+export interface Member {
+  _id: string;
+  name: string;
+  role: string;
+  group: MemberGroup;
+  domain: string;
+  batch: string;
+  bio: string;
+  avatar: string;
+  github: string;
+  linkedin: string;
+  website: string;
+  order: number;
+  published: boolean;
+}
+
+export interface RepoInfo {
+  name: string;
+  fullName: string;
+  description: string;
+  url: string;
+  homepage: string;
+  language: string;
+  topics: string[];
+  stars: number;
+  forks: number;
+  openIssues: number;
+  archived: boolean;
+  fork: boolean;
+  pushedAt: string;
+  license: string;
+}
+
+export interface Project {
+  _id: string;
+  name: string;
+  description: string;
+  repo: string;
+  homepage: string;
+  image: string;
+  tags: string[];
+  maintainers: string[];
+  status: 'active' | 'maintained' | 'archived';
+  featured: boolean;
+  order: number;
+  published: boolean;
+  github?: RepoInfo | null;
+}
+
+export interface Contributor {
+  login: string;
+  avatarUrl: string;
+  url: string;
+  contributions: number;
+  repos: number;
+}
+
+export interface ContributionOrg {
+  login: string;
+  name: string;
+  avatarUrl: string;
+  url: string;
+  description: string;
+  type: 'Organization' | 'User';
+  followers: number;
+  prCount: number;
+  contributorCount: number;
+  contributors: string[];
+  repoCount: number;
+  lastMergedAt: string | null;
+}
+
+export interface ContributionPerson {
+  login: string;
+  name: string;
+  avatarUrl: string;
+  prCount: number;
+  orgCount: number;
+  organizations: { owner: string; prCount: number }[];
+  recent: { repo: string; owner: string; number: number; title: string; url: string; mergedAt: string }[];
+  monthly: number[];
+  syncedAt: string | null;
+}
+
+export interface ContributionsOverview {
+  totals: { prs: number; orgs: number; contributors: number; members: number };
+  organizations: ContributionOrg[];
+  contributors: ContributionPerson[];
+  monthly: { month: string; prs: number }[];
+  weekly: { week: string; prs: number }[];
+  recent: { repo: string; owner: string; number: number; title: string; url: string; mergedAt: string; login: string; name: string; avatarUrl: string }[];
+  syncedAt: string | null;
+}
+
+export interface GithubOverview {
+  org: { login: string; name: string; description: string; avatarUrl: string; url: string };
+  repos: RepoInfo[];
+  contributors: Contributor[];
+  totals: { repos: number; stars: number; forks: number; contributors: number; contributions: number };
+  fetchedAt: string;
+  stale?: boolean;
+  authenticated: boolean;
+}
+
+export type ApplicationStatus = 'pending' | 'under_review' | 'accepted' | 'rejected';
+
+export interface Application {
+  _id: string;
+  email: string;
+  fullName: string;
+  year: string;
+  entryType: 'regular' | 'lateral';
+  section: string;
+  usn: string;
+  course: string;
+  phone: string;
+  github?: { providerId: string; login: string; url: string; email: string };
+  linkedin?: { providerId: string; name: string; email: string };
+  languages: string[];
+  extraLinks: { label: string; url: string }[];
+  about: string;
+  consent?: { acceptedAt: string; version: string };
+  status: ApplicationStatus;
+  decidedAt?: string;
+  decidedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type OAuthProvider = 'google' | 'github' | 'linkedin';
+
+export interface LinkedIdentity {
+  provider: OAuthProvider;
+  email: string;
+  name: string;
+  login: string;
+  profileUrl: string;
+  linkedAt: string;
+}
+
+export interface ApplicantSession {
+  id: string;
+  email: string;
+  name: string;
+  identities: LinkedIdentity[];
+  application: Application | null;
+}
+
+export interface ApplyOptions {
+  window: { open: boolean; closesAt: string | null; message: string };
+  providers: OAuthProvider[];
+  profileProviders: OAuthProvider[];
+  policyVersion: string;
+  years: string[];
+  courses: string[];
+  extraLabels: string[];
+  languages: string[];
+  noLanguage: string;
+  maxLanguages: number;
+  usn: { collegeCode: string; branchCodes: Record<string, string[]> };
+  whatsapp: string;
+  discord: string;
+}
+
+export interface Admin {
+  _id: string;
+  name: string;
+  email: string;
+  lastLoginAt?: string;
+  createdAt: string;
+}

@@ -1,0 +1,276 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, Loader2, LogOut, PencilLine, ShieldCheck, Trash2 } from 'lucide-react';
+import { ApiError, api } from '@/lib/api';
+import type { Application, ApplicantSession, ApplyOptions, OAuthProvider } from '@/lib/types';
+import { cn, formatDateTime, safeHref } from '@/lib/utils';
+import { ApplicationForm } from './ApplicationForm';
+import { ConnectedAccounts } from './ConnectedAccounts';
+import { PROVIDERS, SIGNIN_ERRORS, SignInOptions } from './SignIn';
+
+type Step = 'loading' | 'signin' | 'status' | 'form' | 'done';
+
+export const STATUS_LABEL: Record<Application['status'], string> = {
+  pending: 'Submitted',
+  under_review: 'Under review',
+  accepted: 'Accepted',
+  rejected: 'Not selected this drive',
+};
+
+export function ApplyFlow() {
+  const [options, setOptions] = useState<ApplyOptions | null>(null);
+  const [step, setStep] = useState<Step>('loading');
+  const [session, setSession] = useState<ApplicantSession | null>(null);
+  const [application, setApplication] = useState<Application | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const email = session?.email ?? '';
+
+  const loadMine = useCallback(async () => {
+    try {
+      const res = await api<ApplicantSession>('/apply/mine');
+      setSession(res);
+      setApplication(res.application);
+      setStep(res.application ? 'status' : 'form');
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) setStep('signin');
+      else setError('Could not reach the server. Try again shortly.');
+    }
+  }, []);
+
+  useEffect(() => {
+    // The OAuth callback returns here with ?error=<code>, ?linked=<provider> or ?connected=<provider>.
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('error');
+    const linked = params.get('linked') ?? params.get('connected');
+    if (code) setError(SIGNIN_ERRORS[code] ?? SIGNIN_ERRORS.invalid_request);
+    if (linked && linked in PROVIDERS) {
+      const label = PROVIDERS[linked as OAuthProvider].label;
+      setNotice(
+        params.has('linked')
+          ? `Your ${label} account has the same verified email, so it is now linked to your existing application.`
+          : `${label} connected.`,
+      );
+    }
+    if (code || linked) window.history.replaceState(null, '', window.location.pathname);
+    api<ApplyOptions>('/apply/options')
+      .then(setOptions)
+      .catch(() => setError('Could not load the application form. Try again shortly.'));
+    loadMine();
+  }, [loadMine]);
+
+  async function signOut() {
+    await api('/apply/logout', { method: 'POST' }).catch(() => {});
+    setApplication(null);
+    setSession(null);
+    setStep('signin');
+  }
+
+  async function withdraw() {
+    if (!confirm('Withdraw your application? This deletes it permanently.')) return;
+    setBusy(true);
+    try {
+      await api('/apply/mine', { method: 'DELETE' });
+      setApplication(null);
+      setStep('form');
+      setNotice('Your application was withdrawn.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not withdraw');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const win = options?.window;
+  const decided = application && ['accepted', 'rejected'].includes(application.status);
+
+  return (
+    <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
+      <div className="min-w-0">
+        {win && !win.open && step !== 'status' && (
+          <div className="card mb-6 border-brand/30 p-5">
+            <p className="font-medium">Applications are closed</p>
+            <p className="mt-1 text-sm text-muted-foreground">{win.message}</p>
+            <p className="mt-2 text-sm text-faint">Already applied? Sign in to see your application.</p>
+          </div>
+        )}
+        {error && (
+          <div role="alert" className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+            {error}
+          </div>
+        )}
+        {notice && (
+          <div role="status" className="mb-6 rounded-xl border border-line-strong bg-elevated px-4 py-3 text-sm text-muted-foreground">
+            {notice}
+          </div>
+        )}
+
+        {step === 'loading' && (
+          <div className="card flex items-center gap-3 p-8 text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Loading...
+          </div>
+        )}
+
+        {step === 'signin' && (
+          <div className="card max-w-lg p-6 sm:p-8">
+            <ShieldCheck className="size-6 text-brand" aria-hidden="true" />
+            <h2 className="mt-4 text-xl font-semibold">Sign in to apply</h2>
+            <p className="mt-1 mb-6 text-sm text-muted-foreground">
+              Use any of these. We only read your name and verified email. Sign in the same way later to check or edit your application.
+            </p>
+            {options ? (
+              <SignInOptions providers={options.providers} />
+            ) : (
+              <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading sign-in options" />
+            )}
+            <p className="mt-6 text-xs text-faint">
+              One application per person. Accounts with the same verified email are linked automatically, and you can connect GitHub or LinkedIn after signing in. By signing in you agree to the{' '}
+              <a href="/terms" className="text-brand hover:underline">
+                Terms
+              </a>{' '}
+              and{' '}
+              <a href="/privacy" className="text-brand hover:underline">
+                Privacy Policy
+              </a>
+              .
+            </p>
+          </div>
+        )}
+
+        {step === 'status' && application && (
+          <div className="card p-6 sm:p-8">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-sm text-faint">Your application</p>
+                <h2 className="mt-1 text-2xl font-semibold">{application.fullName}</h2>
+                <p className="text-sm text-muted-foreground">
+                  {application.year} year - {application.course} - Section {application.section} - {application.usn}
+                </p>
+              </div>
+              <span
+                className={cn(
+                  'chip py-1 text-sm',
+                  application.status === 'accepted' && 'border-green-500/40 text-green-300',
+                  application.status === 'rejected' && 'border-red-500/30 text-red-300',
+                  !decided && 'border-brand/30 text-brand',
+                )}
+              >
+                {STATUS_LABEL[application.status]}
+              </span>
+            </div>
+            <p className="mt-4 text-sm text-faint">
+              Submitted {formatDateTime(application.createdAt)}
+              {application.updatedAt !== application.createdAt && `, last edited ${formatDateTime(application.updatedAt)}`}.
+            </p>
+            {decided ? (
+              <p className="mt-4 text-sm text-muted-foreground">A decision has been made and emailed to you. The application can no longer be edited.</p>
+            ) : (
+              <p className="mt-4 text-sm text-muted-foreground">You can edit until a reviewer makes a decision. The decision reaches you by email.</p>
+            )}
+            <div className="mt-6 flex flex-wrap gap-3">
+              {!decided && win?.open && (
+                <button className="btn-primary" onClick={() => setStep('form')}>
+                  <PencilLine className="size-4" aria-hidden="true" /> Edit application
+                </button>
+              )}
+              <button className="btn-danger" onClick={withdraw} disabled={busy}>
+                <Trash2 className="size-4" aria-hidden="true" /> Withdraw
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 'form' && options && (
+          win?.open ? (
+            <ApplicationForm
+              options={options}
+              email={email}
+              initial={application}
+              identities={session?.identities ?? []}
+              prefill={{ fullName: session?.name ?? '' }}
+              onCancel={application ? () => setStep('status') : undefined}
+              onSaved={(app, link) => {
+                setApplication(app);
+                setWhatsapp(link);
+                setNotice('');
+                setStep('done');
+              }}
+            />
+          ) : (
+            <div className="card p-6 text-sm text-muted-foreground">You have no application on file, and the form opens with the next drive.</div>
+          )
+        )}
+
+        {step === 'done' && (
+          <div className="card p-8 text-center">
+            <CheckCircle2 className="mx-auto size-10 text-brand" aria-hidden="true" />
+            <h2 className="mt-4 text-2xl font-semibold">Application saved</h2>
+            <p className="mx-auto mt-2 max-w-md text-muted-foreground">
+              Join the WhatsApp group for announcements about the screening test. The decision reaches you by email.
+            </p>
+            <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+              {safeHref(whatsapp || options?.whatsapp) && (
+                <a href={safeHref(whatsapp || options?.whatsapp)} target="_blank" rel="noreferrer" className="btn-primary">
+                  Join the WhatsApp group
+                </a>
+              )}
+              <button className="btn-ghost" onClick={() => setStep('status')}>
+                View my application
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+        {email && step !== 'signin' && step !== 'loading' && session && (
+          <>
+            <div className="card flex items-center justify-between gap-3 p-4">
+              <div className="min-w-0">
+                <p className="text-xs text-faint">Signed in as</p>
+                <p className="truncate text-sm">{email}</p>
+              </div>
+              <button onClick={signOut} className="rounded-lg p-2 text-faint hover:bg-white/5 hover:text-ink" aria-label="Sign out">
+                <LogOut className="size-4" />
+              </button>
+            </div>
+            {options && (
+              <ConnectedAccounts
+                session={session}
+                providers={options.providers}
+                profileProviders={options.profileProviders}
+                onChange={setSession}
+                onError={setError}
+              />
+            )}
+          </>
+        )}
+        <div className="card p-5">
+          <p className="text-sm font-medium">How selection works</p>
+          <ol className="mt-3 space-y-3 text-sm text-muted-foreground">
+            {[
+              'Sign in with Google, GitHub or LinkedIn and submit the form.',
+              'Screening test: programming fundamentals for 1st-3rd sem, DSA, DBMS and networks for 5th-7th sem.',
+              'Short interview where required.',
+              'Provisional first month: Ubuntu, Git and your first PR.',
+              'Confirmed on merit after the first monthly evaluation.',
+            ].map((t, i) => (
+              <li key={t} className="flex gap-3">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand/15 text-[11px] font-semibold text-brand">{i + 1}</span>
+                {t}
+              </li>
+            ))}
+          </ol>
+          {win?.open && win.closesAt && (
+            <p className="mt-4 border-t border-line pt-4 text-sm text-muted-foreground">
+              Closes <span className="text-ink">{formatDateTime(win.closesAt)} IST</span>
+            </p>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}

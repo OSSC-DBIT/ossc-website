@@ -1,0 +1,25 @@
+# MongoDB web UI (mongo-express) at {APP_URL}/db/, behind its own login.
+#   docker compose -f docker-compose.yml -f docker-compose.dbadmin.yml up -d
+# Full read/write access to every collection, including applicants' personal data. Keep the
+# credentials to the people who already run recruitment, and stop it when not needed:
+#   docker compose -f docker-compose.yml -f docker-compose.dbadmin.yml stop mongo-express
+services:
+  mongo-express:
+    image: mongo-express:1.0.2-20-alpine3.19
+    restart: unless-stopped
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://mongo:27017/
+      ME_CONFIG_MONGODB_ENABLE_ADMIN: "true"
+      ME_CONFIG_SITE_BASEURL: /db/
+      # Without ME_CONFIG_BASICAUTH=true mongo-express has NO login, and its default
+      # credentials are admin/pass. Both are refused here: compose fails if they are unset.
+      ME_CONFIG_BASICAUTH: "true"
+      ME_CONFIG_BASICAUTH_USERNAME: ${DB_ADMIN_USER:?set DB_ADMIN_USER in .env}
+      ME_CONFIG_BASICAUTH_PASSWORD: ${DB_ADMIN_PASSWORD:?set DB_ADMIN_PASSWORD in .env (long and random)}
+      ME_CONFIG_SITE_COOKIESECRET: ${DB_ADMIN_COOKIE_SECRET:?set DB_ADMIN_COOKIE_SECRET in .env}
+      ME_CONFIG_SITE_SESSIONSECRET: ${DB_ADMIN_SESSION_SECRET:?set DB_ADMIN_SESSION_SECRET in .env}
+      ME_CONFIG_OPTIONS_EDITORTHEME: ambiance
+      ME_CONFIG_HEALTH_CHECK_PATH: /db/status
+    depends_on:
+      mongo: { condition: service_healthy }
+    networks: [internal]

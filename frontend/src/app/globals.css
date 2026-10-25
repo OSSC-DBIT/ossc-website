@@ -1,0 +1,325 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * OSSC design tokens. Brand: the logo's aubergine + orange (Ubuntu-style).
+ * shadcn/ui token names (background, card, primary, muted, accent...) are mapped onto the brand
+ * so its components and React Bits effects share one palette. Our own extras:
+ *   brand / brand-strong / brand-foreground   the logo orange
+ *   plum                                      the logo aubergine
+ *   ink / faint / line / line-strong / surface / elevated / bg   legacy names kept as aliases
+ */
+:root {
+  --radius: 0.75rem;
+
+  --background: #160a15;
+  --foreground: #f7f2f5;
+  --card: #1f0f1d;
+  --card-foreground: var(--foreground);
+  --popover: #1f0f1d;
+  --popover-foreground: var(--foreground);
+  --primary: #e95420;
+  --primary-foreground: #ffffff;
+  --secondary: #2c001e;
+  --secondary-foreground: var(--foreground);
+  --muted: #2a1627;
+  --muted-foreground: #b5a3b0;
+  --accent: #2e1a2b;
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.64 0.2 25);
+  --border: #3a2436;
+  --input: #47304a;
+  --ring: #e95420;
+
+  --brand: #e95420;
+  --brand-strong: #ff6a33;
+  --brand-foreground: #ffffff;
+  --plum: #5e2750;
+  --faint: #8a7686;
+  --line-strong: #523a4e;
+  --elevated: #261424;
+
+  --chart-1: #e95420;
+  --chart-2: oklch(0.62 0.2 305);
+  --chart-3: oklch(0.78 0.13 200);
+  --chart-4: oklch(0.8 0.18 145);
+  --chart-5: oklch(0.72 0.17 350);
+}
+
+@theme inline {
+  --font-sans: var(--font-ubuntu-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-ubuntu-mono), ui-monospace, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-plum: var(--plum);
+
+  /* Legacy aliases used across existing pages. */
+  --color-bg: var(--background);
+  --color-surface: var(--card);
+  --color-elevated: var(--elevated);
+  --color-line: var(--border);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--foreground);
+  --color-faint: var(--faint);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --animate-rise: rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-marquee: marquee 40s linear infinite;
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-shine: shine 6s linear infinite;
+  --animate-border-spin: border-spin 6s linear infinite;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes word-up {
+  from {
+    transform: translateY(105%);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes blur-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
+/* Scroll reveal (components/fx.tsx Reveal). Hidden start only when JS is running. If the page
+   has not hydrated within 2.5 s (slow device, script error) the content shows anyway. */
+.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(28px);
+  filter: blur(6px);
+  transition:
+    opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
+    filter 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: reveal-fallback 0.6s ease-out 2.5s forwards;
+}
+.js.hydrated [data-reveal] {
+  animation: none;
+}
+@keyframes reveal-fallback {
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+.js [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .js [data-reveal] {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes shine {
+  to {
+    background-position: 200% center;
+  }
+}
+@keyframes border-spin {
+  to {
+    --border-angle: 360deg;
+  }
+}
+@property --border-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body {
+    overflow-x: clip;
+  }
+  html {
+    color-scheme: dark;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: 'ss01', 'cv11';
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--brand) 40%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  /* Comfortable tap targets on touch screens. */
+  @media (pointer: coarse) {
+    button,
+    a,
+    [role='button'],
+    select,
+    input,
+    textarea {
+      min-height: 2.5rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* A utility (not a component class) so the variants below can @apply it. */
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-[15px] font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-200 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@layer components {
+  .container-x {
+    @apply mx-auto w-full max-w-6xl px-5 sm:px-8;
+  }
+  /* Surfaces: one quiet card style; hierarchy comes from spacing and type, not decoration. */
+  .card {
+    @apply rounded-2xl border border-border bg-card;
+  }
+  .card-hover {
+    @apply transition-colors duration-200 hover:border-line-strong hover:bg-elevated;
+  }
+  /* Small section label in sentence case (not tracked-out caps). */
+  .eyebrow {
+    @apply inline-flex items-center gap-2 text-sm font-medium text-brand;
+  }
+  .btn-primary {
+    @apply btn bg-brand text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] hover:bg-brand-strong;
+  }
+  .btn-ghost {
+    @apply btn border border-line-strong bg-transparent text-foreground hover:border-faint hover:bg-white/[0.04];
+  }
+  .btn-danger {
+    @apply btn border border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-border bg-white/[0.02] px-2.5 py-0.5 text-xs text-muted-foreground;
+  }
+  .input {
+    @apply w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-base text-foreground transition-colors placeholder:text-faint focus:border-brand focus:ring-2 focus:ring-brand/25 focus:outline-none sm:text-sm;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-foreground;
+  }
+  .grid-bg {
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 100%);
+  }
+  .glow {
+    background:
+      radial-gradient(60rem 30rem at 50% -8rem, rgba(233, 84, 32, 0.22), transparent 70%),
+      radial-gradient(50rem 30rem at 85% 0%, rgba(94, 39, 80, 0.55), transparent 70%);
+  }
+  .noise {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+    opacity: 0.04;
+    mix-blend-mode: overlay;
+  }
+  .text-gradient {
+    background: linear-gradient(180deg, #ffffff 35%, #d9c8d4);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .display {
+    font-variation-settings: 'wdth' 82;
+    letter-spacing: -0.035em;
+  }
+  .prose-ossc {
+    @apply space-y-4 leading-relaxed whitespace-pre-line text-muted-foreground;
+  }
+  /* Thin divided list rows (tracks, FAQ). */
+  .rows > * + * {
+    @apply border-t border-border;
+  }
+}

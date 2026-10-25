@@ -1,0 +1,19 @@
+# Local testing only: catches all outgoing email in Mailpit (http://localhost:8025).
+#   docker compose -f docker-compose.yml -f docker-compose.mail-test.yml up -d
+# Do not use on the production server; set real SMTP_* values in .env instead.
+services:
+  mailpit:
+    image: axllent/mailpit:v1.29
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks: [internal]
+
+  backend:
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_SECURE: "false"
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      SMTP_FROM: "OSSC DBIT <no-reply@ossc.local>"

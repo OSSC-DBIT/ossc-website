@@ -1,0 +1,37 @@
+{
+  "name": "ossc-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "vitest run",
+    "create-admin": "node src/scripts/create-admin.js",
+    "sync-contributions": "node src/scripts/sync-contributions.js"
+  },
+  "dependencies": {
+    "bcryptjs": "3.0.3",
+    "cookie-parser": "1.4.7",
+    "express": "5.3.0",
+    "express-rate-limit": "8.7.1",
+    "helmet": "8.3.0",
+    "jsonwebtoken": "9.0.3",
+    "mongoose": "9.11.4",
+    "multer": "2.5.0",
+    "nodemailer": "10.2.1",
+    "rate-limit-redis": "6.0.1",
+    "redis": "6.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "11.3.0",
+    "supertest": "7.3.1",
+    "vite": "8.3.2",
+    "vitest": "5.0.5"
+  }
+}
