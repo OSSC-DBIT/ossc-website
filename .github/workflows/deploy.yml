@@ -1,0 +1,105 @@
+name: Deploy
+
+# dev -> staging, main -> production. Never add a pull_request or pull_request_target trigger:
+# the deploy job runs on the server, where it has root-equivalent access.
+on:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment (staging runs from dev, production from main)
+        type: choice
+        options: [staging, production]
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  target:
+    name: Choose environment
+    needs: ci
+    if: github.repository == 'OSSC-DBIT/ossc-website'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      environment: ${{ steps.pick.outputs.environment }}
+      url: ${{ steps.pick.outputs.url }}
+    steps:
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REQUESTED: ${{ inputs.environment }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            environment=$REQUESTED
+          else
+            case "$REF" in
+              refs/heads/dev) environment=staging ;;
+              refs/heads/main) environment=production ;;
+              *) environment= ;;
+            esac
+          fi
+
+          case "$environment:$REF" in
+            staging:refs/heads/dev) url=https://ossc-staging.ossc-dbit.org.in ;;
+            production:refs/heads/main) url=https://ossc-dbit.org.in ;;
+            *)
+              echo "::error::Cannot deploy '$environment' from $REF. Staging deploys from dev, production from main."
+              exit 1
+              ;;
+          esac
+
+          {
+            echo "environment=$environment"
+            echo "url=$url"
+          } >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy to ${{ needs.target.outputs.environment }}
+    needs: [ci, target]
+    runs-on: [self-hosted, linux, ossc-website]
+    timeout-minutes: 30
+    environment:
+      name: ${{ needs.target.outputs.environment }}
+      url: ${{ needs.target.outputs.url }}
+    # One deploy per environment at a time; a running one is never interrupted.
+    concurrency:
+      group: deploy-${{ needs.target.outputs.environment }}
+      cancel-in-progress: false
+    steps:
+      # Pinned to a commit, because this runs on the server.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy
+        env:
+          TARGET: ${{ needs.target.outputs.environment }}
+        run: bash deploy/deploy.sh "$TARGET" "$GITHUB_SHA"
+
+  verify:
+    name: Check the public site
+    needs: [target, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Public health check
+        env:
+          URL: ${{ needs.target.outputs.url }}
+        run: |
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fsS --max-time 10 "$URL/api/health" | jq -e '.ok == true' > /dev/null; then
+              echo "$URL is healthy"
+              exit 0
+            fi
+            echo "Attempt $attempt failed, retrying"
+            sleep 6
+          done
+          echo "::error::$URL/api/health is not healthy from the internet. The containers passed their own checks, so look at DNS, the tunnel or the proxy."
+          exit 1

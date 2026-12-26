@@ -1,46 +1,104 @@
 name: CI
 
+# No push trigger: deploy.yml calls this workflow for dev and main.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# GitHub-hosted runners only. Pull requests can contain anyone's code, and the self-hosted
+# runner has root-equivalent access to the server.
 jobs:
   backend:
-    name: Backend tests
+    name: Backend lint and tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
+    services:
+      redis:
+        image: redis:8-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
+      # --if-present: skipped while a branch does not have the script yet.
+      - run: npm run lint --if-present
       - run: npm test
+        env:
+          TEST_REDIS_URL: redis://127.0.0.1:6379
 
   frontend:
-    name: Frontend typecheck and build
+    name: Frontend lint, typecheck, tests and build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm run lint --if-present
       - run: npm run typecheck
+      - run: npm run test --if-present
       - run: npm run build
         env:
           # The build does not need a running backend; pages render on request.
           API_INTERNAL_URL: http://127.0.0.1:4000
+
+  images:
+    name: Docker image (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --tag "ossc-ci-$SERVICE" "./$SERVICE"
+        env:
+          SERVICE: ${{ matrix.service }}
+
+  config:
+    name: Deploy script, compose and nginx config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy script syntax
+        run: bash -n deploy/deploy.sh
+      - name: Compose file
+        # The example file has no secrets. --quiet: validate without printing the result.
+        run: |
+          cp .env.example .env
+          docker compose -f docker-compose.yml config --quiet
+      - name: nginx config
+        run: |
+          docker run --rm \
+            --add-host backend:127.0.0.1 --add-host frontend:127.0.0.1 \
+            -v "$PWD/nginx/conf.d:/etc/nginx/conf.d:ro" \
+            nginx:1.29-alpine nginx -t
