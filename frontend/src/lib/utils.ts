@@ -51,8 +51,18 @@ export function safeHref(url: string | undefined | null): string | undefined {
   return undefined;
 }
 
+/** The OSSC Journal, the club's blog (repository OSSC-DBIT/ossc-journal). */
+export const BLOG_URL = 'https://blog.ossc-dbit.org.in';
+
+const TITLE = /^(?:(?:dr|mr|mrs|ms|prof)\.?\s+)+/i;
+
+/** First name for small cards; a name with a title is kept whole ("Dr Asha Rao"). */
+export const shortName = (name: string) => (TITLE.test(name) ? name : name.split(' ')[0]);
+
+/** "Dr Asha Rao" -> "AR"; titles are skipped. */
 export function initials(name: string) {
   return name
+    .replace(TITLE, '')
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)

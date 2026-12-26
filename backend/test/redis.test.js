@@ -36,6 +36,16 @@ describe.skipIf(!url)('kv against real Redis', () => {
     expect(await kv.take('t:state')).toBeNull();
   });
 
+  it('a lock has one holder, and only the holder can renew or release it', async () => {
+    expect(await kv.lock('t:lock', 'a', 60)).toBe(true);
+    expect(await kv.lock('t:lock', 'b', 60)).toBe(false);
+    expect(await kv.renewLock('t:lock', 'b', 60)).toBe(false);
+    expect(await kv.unlock('t:lock', 'b')).toBe(false);
+    expect(await kv.renewLock('t:lock', 'a', 60)).toBe(true);
+    expect(await kv.unlock('t:lock', 'a')).toBe(true);
+    expect(await kv.lock('t:lock', 'b', 60)).toBe(true);
+  });
+
   it('json and prefix delete', async () => {
     await kv.setJson('t:j1', { x: 1 });
     await kv.setJson('t:j2', { x: 2 });

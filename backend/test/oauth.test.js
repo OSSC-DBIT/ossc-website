@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { app, applicant, mockProviders, oauthSignIn, request } from './helpers.js';
-import { DEFAULT_SETTINGS, Settings } from '../src/models/Settings.js';
 
 describe('applicant OAuth sign-in', () => {
   it('lists configured providers on /options', async () => {

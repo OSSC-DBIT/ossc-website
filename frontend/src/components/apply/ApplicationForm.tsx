@@ -50,6 +50,8 @@ interface FormState {
   languages: string[];
   extraLinks: { label: string; url: string }[];
   about: string;
+  position: string;
+  experience: string;
   consent: boolean;
 }
 
@@ -80,6 +82,8 @@ export function ApplicationForm({ options, email, initial, identities, prefill, 
       languages: initial?.languages ?? [],
       extraLinks: initial?.extraLinks?.length ? initial.extraLinks : [],
       about: initial?.about ?? '',
+      position: initial?.position ?? '',
+      experience: initial?.experience ?? '',
       // Consent is given again on every save, against the current policy version.
       consent: false,
     };
@@ -97,6 +101,7 @@ export function ApplicationForm({ options, email, initial, identities, prefill, 
   const missingProfile = options.profileProviders.length > 0 && !identities.some((i) => options.profileProviders.includes(i.provider));
 
   const set = <K extends keyof typeof f>(key: K, value: (typeof f)[K]) => setF((prev) => ({ ...prev, [key]: value }));
+  const core = options.kind === 'core';
   const regNo = needsRegistrationNumber(f.year, f.entryType);
   const idLabel = regNo ? 'Registration number' : 'USN';
 
@@ -143,7 +148,7 @@ export function ApplicationForm({ options, email, initial, identities, prefill, 
   return (
     <form onSubmit={submit} className="card relative space-y-8 p-6 sm:p-8" noValidate>
       <div>
-        <h2 className="text-xl font-semibold">{initial ? 'Edit your application' : 'Application form'}</h2>
+        <h2 className="text-xl font-semibold">{initial ? 'Edit your application' : core ? 'Core team application' : 'Application form'}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Applying as <span className="text-ink">{email}</span>. Fields marked * are required.
         </p>
@@ -347,9 +352,44 @@ export function ApplicationForm({ options, email, initial, identities, prefill, 
         </div>
       </fieldset>
 
+      {core && (
+        <fieldset className="grid gap-5">
+          <legend className="mb-4 text-lg font-semibold">Core team</legend>
+          <div>
+            <label htmlFor="position" className="label">
+              Position *
+            </label>
+            <select id="position" className="input" value={f.position} onChange={(e) => set('position', e.target.value)} {...aria('position')}>
+              <option value="">Select</option>
+              {options.positions.map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+            </select>
+            {err('position')}
+          </div>
+          <div>
+            <label htmlFor="experience" className="label">
+              What have you done for this? *
+            </label>
+            <textarea
+              id="experience"
+              rows={4}
+              maxLength={1000}
+              className="input resize-y"
+              placeholder="Projects, pull requests, events you ran, people you mentored."
+              value={f.experience}
+              onChange={(e) => set('experience', e.target.value)}
+              {...aria('experience')}
+            />
+            <p className="mt-1.5 text-right text-xs text-faint">{f.experience.trim().length}/1000 (min 20)</p>
+            {err('experience')}
+          </div>
+        </fieldset>
+      )}
+
       <div>
         <label htmlFor="about" className="label">
-          Why do you want to join? *
+          {core ? 'Why do you want this position? *' : 'Why do you want to join? *'}
         </label>
         <textarea
           id="about"

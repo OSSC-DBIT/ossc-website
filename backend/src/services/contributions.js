@@ -1,6 +1,8 @@
+import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { Contributor } from '../models/Contributor.js';
 import { Member } from '../models/Member.js';
+import { Owner } from '../models/Owner.js';
 import { kv } from '../lib/kv.js';
 import { gh } from './github.js';
 
@@ -16,8 +18,9 @@ import { gh } from './github.js';
 
 const SEARCH_PAGE = 100;
 const SEARCH_MAX = 1000; // GitHub caps search results at 1000
-const ORG_META_TTL = 7 * 24 * 60 * 60;
+const OWNER_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const LOCK_KEY = 'contrib:sync-lock';
+const LOCK_TTL_SECONDS = 30 * 60;
 
 /** Logins (lower-case) of everyone tracked, used to drop PRs into other members' personal repos. */
 async function memberLogins() {
@@ -96,21 +99,32 @@ export function filterExternal(prs, members, clubOrg = config.github.org) {
 }
 
 /**
- * Account type for a repo owner ("Organization" or "User"), cached in Redis with the rest of the
- * owner metadata. Unknown (lookup failed) counts as not an organization, so the page never shows
- * a personal account as an org; the next sync retries.
+ * Account type for a repo owner ("Organization" or "User"), stored in MongoDB and refreshed weekly.
+ * If GitHub cannot be reached, the last known type is used. With nothing known, a missing account
+ * (404) counts as not an organization; any other failure throws, so the sync of that member is
+ * reported as failed and their stored PRs are left alone.
  */
 async function ownerType(owner) {
-  const key = `contrib:owner:${owner.toLowerCase()}`;
-  const hit = await kv.getJson(key).catch(() => null);
-  if (hit?.type) return hit.type;
+  const loginLower = owner.toLowerCase();
+  const known = await Owner.findOne({ loginLower }).lean();
+  if (known && Date.now() - known.fetchedAt.getTime() < OWNER_MAX_AGE_MS) return known.type;
   try {
     const u = await gh(`/users/${encodeURIComponent(owner)}`, { retries: 2 });
-    const meta = { login: u.login, name: u.name || u.login, avatarUrl: u.avatar_url, type: u.type, description: u.bio || u.description || '', url: u.html_url, followers: u.followers || 0 };
-    await kv.setJson(key, meta, ORG_META_TTL);
-    return meta.type;
-  } catch {
-    return null;
+    await Owner.updateOne(
+      { loginLower },
+      {
+        $set: {
+          login: u.login, name: u.name || u.login, avatarUrl: u.avatar_url || '', type: u.type,
+          description: u.bio || u.description || '', url: u.html_url || '', followers: u.followers || 0, fetchedAt: new Date(),
+        },
+      },
+      { upsert: true },
+    );
+    return u.type;
+  } catch (err) {
+    if (known) return known.type;
+    if (err.status === 404) return null;
+    throw err;
   }
 }
 
@@ -186,9 +200,8 @@ export async function syncAll({ pauseMs = 2500, allowAnonymous = false } = {}) {
   if (!config.github.token && !allowAnonymous) {
     return { skipped: true, reason: 'GITHUB_TOKEN is not set. Add a token with read:org to sync contributions.' };
   }
-  const locked = await kv.get(LOCK_KEY);
-  if (locked) return { skipped: true, reason: 'A sync is already running' };
-  await kv.set(LOCK_KEY, String(Date.now()), 30 * 60);
+  const token = crypto.randomUUID();
+  if (!(await kv.lock(LOCK_KEY, token, LOCK_TTL_SECONDS))) return { skipped: true, reason: 'A sync is already running' };
   const started = Date.now();
   try {
     let seeded = null;
@@ -203,45 +216,32 @@ export async function syncAll({ pauseMs = 2500, allowAnonymous = false } = {}) {
     let ok = 0;
     const failed = [];
     for (const c of list) {
+      await kv.renewLock(LOCK_KEY, token, LOCK_TTL_SECONDS);
       await syncContributor(c, members);
       if (c.syncError) failed.push({ login: c.login, error: c.syncError });
       else ok++;
       if (pauseMs) await new Promise((r) => setTimeout(r, pauseMs));
     }
-    await refreshOrgMeta();
     const summary = { seeded, synced: ok, failed, ms: Date.now() - started, at: new Date().toISOString() };
     await kv.setJson('contrib:last-sync', summary);
     return summary;
   } finally {
-    await kv.del(LOCK_KEY);
+    await kv.unlock(LOCK_KEY, token);
   }
 }
 
-/** Avatar / description / type for each external org, cached in Redis for a week. */
-async function refreshOrgMeta() {
-  const owners = await Contributor.distinct('prs.owner', { hidden: false });
-  for (const owner of owners) {
-    const key = `contrib:owner:${owner.toLowerCase()}`;
-    if (await kv.get(key)) continue;
-    try {
-      const u = await gh(`/users/${encodeURIComponent(owner)}`, { retries: 1 });
-      await kv.setJson(key, { login: u.login, name: u.name || u.login, avatarUrl: u.avatar_url, type: u.type, description: u.bio || '', url: u.html_url, followers: u.followers || 0 }, ORG_META_TTL);
-    } catch {
-      /* fall back to the owner login only */
-    }
-  }
-}
-
-async function ownerMeta(owner) {
-  return (await kv.getJson(`contrib:owner:${owner.toLowerCase()}`).catch(() => null)) || {
-    login: owner,
-    name: owner,
-    avatarUrl: `https://github.com/${owner}.png?size=80`,
-    type: 'Organization',
-    description: '',
-    url: `https://github.com/${owner}`,
-    followers: 0,
-  };
+/** Stored owner details by lower-case login. Falls back to the Redis copy older versions wrote. */
+async function loadOwners(logins) {
+  const wanted = [...new Set(logins.map((l) => l.toLowerCase()))];
+  const docs = await Owner.find({ loginLower: { $in: wanted } }).lean();
+  const owners = new Map(docs.map((o) => [o.loginLower, o]));
+  await Promise.all(
+    wanted.filter((l) => !owners.has(l)).map(async (l) => {
+      const legacy = await kv.getJson(`contrib:owner:${l}`).catch(() => null);
+      if (legacy?.type) owners.set(l, legacy);
+    }),
+  );
+  return owners;
 }
 
 /**
@@ -252,13 +252,9 @@ export async function contributionsOverview() {
   const loaded = await Contributor.find({ hidden: false }).lean();
   // Defence in depth: data stored by an older sync may still contain PRs to personal accounts.
   // Only owners known to be GitHub Organizations are shown, whatever is in the database.
-  const ownerTypes = new Map();
-  for (const owner of new Set(loaded.flatMap((c) => c.prs.map((p) => p.owner)))) {
-    const meta = await kv.getJson(`contrib:owner:${owner.toLowerCase()}`).catch(() => null);
-    ownerTypes.set(owner, meta?.type ?? null);
-  }
+  const owners = await loadOwners(loaded.flatMap((c) => c.prs.map((p) => p.owner)));
   const people = loaded.map((c) => {
-    const prs = c.prs.filter((p) => ownerTypes.get(p.owner) === 'Organization');
+    const prs = c.prs.filter((p) => owners.get(p.owner.toLowerCase())?.type === 'Organization');
     return { ...c, prs, prCount: prs.length, orgCount: new Set(prs.map((p) => p.owner.toLowerCase())).size };
   });
   const orgs = new Map();
@@ -288,11 +284,10 @@ export async function contributionsOverview() {
     })
     .sort((a, b) => b.prCount - a.prCount || a.login.localeCompare(b.login));
 
-  const organizations = await Promise.all(
-    [...orgs.values()]
+  const organizations = [...orgs.values()]
       .sort((a, b) => b.prCount - a.prCount || b.contributors.size - a.contributors.size)
-      .map(async (o) => {
-        const meta = await ownerMeta(o.owner);
+      .map((o) => {
+        const meta = owners.get(o.owner.toLowerCase());
         return {
           login: meta.login || o.owner,
           name: meta.name || o.owner,
@@ -307,8 +302,7 @@ export async function contributionsOverview() {
           repoCount: o.repos.size,
           lastMergedAt: o.lastMergedAt,
         };
-      }),
-  );
+      });
 
   // Monthly merged PRs over the last 12 months, for charts.
   const now = new Date();

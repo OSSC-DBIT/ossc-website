@@ -151,6 +151,7 @@ export function MemberCard({ member, compact = false }: { member: Member & { prC
           <div className="flex aspect-square w-full items-center justify-center rounded-xl bg-gradient-to-br from-[#5e2750] to-[#2c001e] text-xl font-semibold text-white/70">{initials(member.name)}</div>
         )}
         <p className="mt-2 truncate text-sm font-medium transition-colors group-hover:text-brand">{member.name}</p>
+        {member.group === 'faculty' && member.role && <p className="truncate text-xs text-muted-foreground">{member.role}</p>}
         {member.github && <p className="truncate text-xs text-faint">@{member.github}</p>}
         {Boolean(member.prCount) && (
           <p className="mt-0.5 text-xs text-brand">

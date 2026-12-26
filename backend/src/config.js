@@ -72,7 +72,7 @@ export const config = {
     difficulty: Math.min(Math.max(Number(env.CAPTCHA_DIFFICULTY) || 18, 8), 24),
   },
   // Bump when the Privacy Policy or Terms change materially; stored with each consent.
-  policyVersion: env.POLICY_VERSION || '2026-10-24',
+  policyVersion: env.POLICY_VERSION || '2026-12-26',
   github: {
     token: env.GITHUB_TOKEN || '',
     org: env.GITHUB_ORG || 'OSSC-DBIT',

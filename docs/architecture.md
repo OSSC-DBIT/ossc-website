@@ -74,13 +74,18 @@ Started by `server.js` in the backend process:
 | `members` | People on the Members page, by group (core, member, mentor, faculty, alumni). |
 | `events`, `projects` | Events and curated club projects. |
 | `contributors` | Tracked GitHub users and their synced merged pull requests. |
+| `owners` | Owners of the repositories members contributed to, and whether each is an organization. |
+| `auditlogs` | Admin changes and exports. |
 
 ## Security measures
 
 - Sessions are JWTs in `httpOnly` cookies: `SameSite=Strict` for admins, `Lax` for applicants; `Secure` and HSTS with `COOKIE_SECURE=true`.
 - Write requests must come from the site's own origin or `APP_URL`.
-- Rate limits at two layers: nginx per IP, and the backend in Redis (login, OAuth, captcha, submissions).
+- Rate limits at two layers: nginx per IP, and the backend in Redis (login and OAuth per IP; captcha and submissions per applicant, because a campus shares one IP).
 - Every request body is validated with a zod schema before it reaches the database.
 - Uploads are images only, size-capped, stored with random file names, and served with `nosniff`.
+- Pages send a Content-Security-Policy (`frontend/next.config.ts`): scripts, workers and requests only from the site itself.
+- Admin changes and exports are recorded in `auditlogs` for a year, without request bodies.
+- Changing an admin's password invalidates that admin's other sessions.
 - CSV exports neutralise spreadsheet formulas.
 - MongoDB and Redis are never published on the host.

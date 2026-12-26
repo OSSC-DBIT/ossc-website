@@ -30,10 +30,11 @@ export const SIGNIN_ERRORS: Record<string, string> = {
   invalid_request: 'Something went wrong with the sign-in. Please try again.',
   session_expired: 'Your session expired. Sign in again, then connect the account.',
   account_in_use: 'That account is already linked to a different applicant. Sign in with it to see that application, or ask the core team.',
+  not_admin: 'That account does not belong to an admin. Use the account you connected, or ask another admin to add your email.',
   provider_already_linked: 'You already have an account from that provider connected. Disconnect it first to use a different one.',
 };
 
-export function SignInOptions({ providers }: { providers: OAuthProvider[] }) {
+export function SignInOptions({ providers, mode }: { providers: OAuthProvider[]; mode?: 'admin' }) {
   if (!providers.length) {
     return <p className="text-sm text-muted-foreground">Sign-in is not configured yet. Please check back soon or ask the core team on Discord.</p>;
   }
@@ -43,7 +44,7 @@ export function SignInOptions({ providers }: { providers: OAuthProvider[] }) {
         const { label, icon: Icon } = PROVIDERS[p];
         return (
           // A real navigation (not fetch): the browser follows the redirect to the provider.
-          <a key={p} href={`/api/apply/oauth/${p}/start`} className="btn-ghost w-full justify-start gap-3 px-4 py-3 text-base">
+          <a key={p} href={`/api/apply/oauth/${p}/start${mode ? `?mode=${mode}` : ''}`} className="btn-ghost w-full justify-start gap-3 px-4 py-3 text-base">
             <Icon className="size-5" />
             <span className="flex-1 text-left">Continue with {label}</span>
           </a>

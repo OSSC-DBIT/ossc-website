@@ -121,7 +121,7 @@ export default async function OssPage() {
             <h2 id="club-contributors" className="mb-2 text-2xl font-semibold tracking-tight">
               Club repo contributors
             </h2>
-            <p className="mb-6 text-sm text-muted-foreground">Everyone who has landed commits in the club's own repositories, ranked by commits.</p>
+            <p className="mb-6 text-sm text-muted-foreground">Everyone who has landed commits in the club&apos;s own repositories, ranked by commits.</p>
             <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {github.contributors.slice(0, 60).map((c, i) => (
                 <li key={c.login}>
