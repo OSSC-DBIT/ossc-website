@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import type { DriveKind } from './types';
 
 export interface DriveInfo {
   /** Empty for applications made before drives were named. */
   name: string;
   current: boolean;
+  kind: DriveKind;
+  /** What people can apply for in a core team drive. */
+  positions: string[];
   total: number;
   /** Applications still in the database; fewer than `total` once some were deleted. */
   stored: number;

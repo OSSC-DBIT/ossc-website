@@ -6,10 +6,14 @@ import { Application } from '../models/Application.js';
 import { getSiteSettings } from '../models/Settings.js';
 import {
   APPLICANT_COOKIE,
+  COOKIE_NAME,
   applicantCookieOptions,
+  cookieOptions,
+  optionalAuth,
   optionalApplicant,
   requireApplicant,
   signApplicantToken,
+  signToken,
 } from '../middleware/auth.js';
 import { kv } from '../lib/kv.js';
 import { limiter } from '../lib/limiter.js';
@@ -21,6 +25,7 @@ import {
   MAX_LANGUAGES,
   NO_LANGUAGE,
   OTHER_COURSE,
+  STATUS_LABELS,
   PROGRAMMING_LANGUAGES,
   YEARS,
   applicantStanding,
@@ -35,6 +40,7 @@ import {
 import { BRANCH_USN_CODES, USN_COLLEGE_CODE } from '../lib/usn.js';
 import { OAuthError, beginAuth, completeAuth, enabledProviders, isProvider } from '../services/oauth.js';
 import { LinkError, connect, describe, disconnect, signIn } from '../services/applicants.js';
+import { adminConnect, adminSignIn } from '../services/admins.js';
 import { applicantBlock } from '../services/blocks.js';
 import { issueChallenge, verifyCaptcha } from '../services/captcha.js';
 
@@ -53,13 +59,17 @@ const oauthCookieOptions = () => ({ ...applicantCookieOptions(OAUTH_TTL_SECONDS 
 const PROFILE_PROVIDERS = ['github', 'linkedin'];
 
 /** Back to the apply page with a short code the frontend turns into a message. */
-const backTo = (res, key, code) => res.redirect(303, `/apply?${key}=${encodeURIComponent(code)}`);
+const backTo = (res, key, code, page = '/apply') => res.redirect(303, `${page}?${key}=${encodeURIComponent(code)}`);
+// Admin sign-in shares the providers' registered callback URL; the saved state tells them apart.
+const ADMIN_PAGES = { admin: '/admin/login', 'admin-connect': '/admin/account' };
 
 /** Public: form options, sign-in providers, captcha site key and the recruitment window. */
 applyRouter.get('/options', async (_req, res) => {
   const settings = await getSiteSettings();
   res.json({
     window: windowState(settings.recruitment),
+    kind: settings.recruitment.kind,
+    positions: settings.recruitment.positions,
     providers: enabledProviders(),
     profileProviders: enabledProviders().filter((p) => PROFILE_PROVIDERS.includes(p)),
     policyVersion: config.policyVersion,
@@ -78,13 +88,26 @@ applyRouter.get('/options', async (_req, res) => {
 /**
  * Step 1: send the browser to the provider. A full-page navigation, not a fetch.
  * ?mode=connect links the account to the signed-in applicant instead of signing in.
+ * ?mode=admin signs in to the admin panel; ?mode=admin-connect links it to the signed-in admin.
  */
 applyRouter.get('/oauth/:provider/start', oauthLimiter, async (req, res) => {
   const { provider } = req.params;
-  if (!isProvider(provider) || !enabledProviders().includes(provider)) return backTo(res, 'error', 'provider_unavailable');
+  const adminMode = typeof req.query.mode === 'string' && Object.hasOwn(ADMIN_PAGES, req.query.mode) ? req.query.mode : '';
+  const page = ADMIN_PAGES[adminMode];
+  if (!isProvider(provider) || !enabledProviders().includes(provider)) return backTo(res, 'error', 'provider_unavailable', page);
 
   let mode = 'signin';
   let applicantId = '';
+  let admin;
+  if (adminMode) {
+    mode = adminMode;
+    if (mode === 'admin-connect') {
+      // The admin cookie is SameSite=Strict, so it is not sent with the callback. Remember who asked.
+      await optionalAuth(req, res, () => {});
+      if (!req.admin) return backTo(res, 'error', 'session_expired', ADMIN_PAGES.admin);
+      admin = { id: String(req.admin._id), sv: req.admin.sessionVersion || 0 };
+    }
+  }
   if (req.query.mode === 'connect') {
     const current = await optionalApplicant(req);
     if (!current) return backTo(res, 'error', 'session_expired');
@@ -95,7 +118,7 @@ applyRouter.get('/oauth/:provider/start', oauthLimiter, async (req, res) => {
   const { url, state, verifier } = beginAuth(provider);
   // State lives server-side (single use) and is also bound to this browser by a cookie,
   // so a callback URL replayed in another browser, or a login CSRF, is refused.
-  await kv.setJson(`oauth:state:${state}`, { provider, verifier, mode, applicantId }, OAUTH_TTL_SECONDS);
+  await kv.setJson(`oauth:state:${state}`, { provider, verifier, mode, applicantId, admin }, OAUTH_TTL_SECONDS);
   res.cookie(OAUTH_COOKIE, state, oauthCookieOptions());
   res.set('Cache-Control', 'no-store');
   res.redirect(302, url);
@@ -108,19 +131,32 @@ applyRouter.get('/oauth/:provider/callback', oauthLimiter, async (req, res) => {
   const { maxAge: _m, ...clearOpts } = oauthCookieOptions();
   res.clearCookie(OAUTH_COOKIE, clearOpts);
 
-  if (typeof error === 'string') return backTo(res, 'error', 'cancelled');
-  if (!isProvider(provider) || typeof code !== 'string' || typeof state !== 'string' || !code || !state) {
-    return backTo(res, 'error', 'invalid_request');
-  }
-  if (req.cookies?.[OAUTH_COOKIE] !== state) return backTo(res, 'error', 'state_mismatch');
-
-  const raw = await kv.take(`oauth:state:${state}`);
+  // The browser's own state decides which page the messages go to.
+  const own = typeof state === 'string' && state !== '' && req.cookies?.[OAUTH_COOKIE] === state;
+  const raw = own ? await kv.take(`oauth:state:${state}`) : null;
   const saved = raw ? JSON.parse(raw) : null;
-  if (!saved || saved.provider !== provider) return backTo(res, 'error', 'expired');
+  const page = ADMIN_PAGES[saved?.mode];
+
+  if (typeof error === 'string') return backTo(res, 'error', 'cancelled', page);
+  if (!isProvider(provider) || typeof code !== 'string' || typeof state !== 'string' || !code || !state) {
+    return backTo(res, 'error', 'invalid_request', page);
+  }
+  if (!own) return backTo(res, 'error', 'state_mismatch');
+  if (!saved || saved.provider !== provider) return backTo(res, 'error', 'expired', page);
 
   try {
     const profile = await completeAuth(provider, code, saved.verifier);
     if (!isValidEmail(profile.email)) throw new OAuthError('unverified_email');
+
+    if (saved.mode === 'admin') {
+      const admin = await adminSignIn(profile);
+      res.cookie(COOKIE_NAME, signToken(admin), cookieOptions());
+      return res.redirect(303, '/admin');
+    }
+    if (saved.mode === 'admin-connect') {
+      await adminConnect(saved.admin.id, saved.admin.sv, profile);
+      return backTo(res, 'connected', provider, page);
+    }
 
     if (saved.mode === 'connect') {
       // The session must still be the one that started the connect flow.
@@ -134,11 +170,11 @@ applyRouter.get('/oauth/:provider/callback', oauthLimiter, async (req, res) => {
     res.cookie(APPLICANT_COOKIE, signApplicantToken(applicant._id), applicantCookieOptions(SESSION_MS));
     return linked ? backTo(res, 'linked', provider) : res.redirect(303, '/apply');
   } catch (err) {
-    if (err instanceof LinkError) return backTo(res, 'error', err.code);
+    if (err instanceof LinkError) return backTo(res, 'error', err.code, page);
     if (!(err instanceof OAuthError) || err.code === 'provider_error' || err.code === 'token_exchange_failed') {
       if (!config.isTest) console.error(`[ossc] ${provider} sign-in failed:`, err.message);
     }
-    return backTo(res, 'error', err instanceof OAuthError ? err.code : 'provider_error');
+    return backTo(res, 'error', err instanceof OAuthError ? err.code : 'provider_error', page);
   }
 });
 
@@ -154,7 +190,7 @@ applyRouter.get('/mine', requireApplicant, async (req, res) => {
     getSiteSettings(),
     applicantBlock(req.applicant),
   ]);
-  const { current, past, locked } = applicantStanding(applications, req.applicant.lastDecision, settings.recruitment.drive);
+  const { current, past, locked } = applicantStanding(applications, req.applicant.lastDecision, settings.recruitment.drive, settings.recruitment.kind);
   res.json({
     ...describe(req.applicant),
     application: toApplicantView(current),
@@ -213,7 +249,7 @@ applyRouter.post(
     if (!win.open) throw new HttpError(403, win.message);
 
     // Cheap checks first, so a bad form does not burn the single-use captcha token.
-    const row = validateApplication(req.body);
+    const row = validateApplication(req.body, new Date(), settings.recruitment);
     if (await applicantBlock(applicant, row)) {
       throw new HttpError(403, 'You cannot apply at the moment. Contact the core team if you think this is a mistake.');
     }
@@ -240,9 +276,9 @@ applyRouter.post(
     const applications = await Application.find({ applicant: applicant._id }).lean();
     // A reviewer's decision is final for the drive; resubmitting or withdrawing must not reset it.
     const drive = settings.recruitment.drive;
-    const { current: existing, locked: lock } = applicantStanding(applications, applicant.lastDecision, drive);
+    const { current: existing, locked: lock } = applicantStanding(applications, applicant.lastDecision, drive, settings.recruitment.kind);
     if (lock) {
-      throw new HttpError(409, `Your application has already been ${lock}, so it can no longer be ${existing ? 'edited' : 'submitted again in this drive'}.`);
+      throw new HttpError(409, `Your application has already been ${STATUS_LABELS[lock].toLowerCase()}, so it can no longer be ${existing ? 'edited' : 'submitted again in this drive'}.`);
     }
 
     // Same USN or phone under a different applicant means a second application. Refuse, don't merge.
@@ -264,6 +300,7 @@ applyRouter.post(
       github: profiles.github,
       linkedin: profiles.linkedin,
       drive,
+      kind: settings.recruitment.kind,
       consent: { acceptedAt: new Date(), version: config.policyVersion },
     };
 

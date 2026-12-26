@@ -43,7 +43,7 @@ export default async function PrivacyPage() {
           <li>
             <strong>Application:</strong> full name, academic year and entry type, section, branch, USN or registration number, mobile
             number, programming languages (first years), optional coding-profile links, your statement, and the GitHub and LinkedIn accounts
-            you connected.
+            you connected. For core team drives, also the position you apply for and what you have done.
           </li>
           <li>
             <strong>Consent:</strong> the date and version of this policy and the Terms when you accepted them.
@@ -60,6 +60,7 @@ export default async function PrivacyPage() {
         <ul>
           <li>To identify you, link your accounts to one application, and prevent duplicate or automated applications.</li>
           <li>To review your application for the recruitment drive and email you the decision.</li>
+          <li>To email you about recruitment and club activities. We keep a record of these emails for a year.</li>
           <li>To run the admin panel used by the core team (application review, status updates, CSV export).</li>
         </ul>
         <p className="mt-3">We do not sell personal data and do not use it for advertising.</p>
@@ -70,7 +71,7 @@ export default async function PrivacyPage() {
         <p>
           Data is stored in a MongoDB database and a Redis cache on a server operated by the club. Google, GitHub and LinkedIn handle
           sign-in under their own privacy policies. The application form&apos;s anti-bot check runs on our own server: your browser solves a short
-          computation, and nothing is sent to a third party. Decision emails are sent through the club&apos;s email provider.
+          computation, and nothing is sent to a third party. Emails are sent through the club&apos;s email provider.
           {' '}While the site is temporarily served through ngrok, traffic passes through ngrok&apos;s network.
         </p>
       </section>

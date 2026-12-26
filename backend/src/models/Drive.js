@@ -5,6 +5,9 @@ import mongoose from 'mongoose';
 const driveSchema = new mongoose.Schema({
   // Empty for applications made before drives were named.
   name: { type: String, default: '', unique: true },
+  // 'members': joining the club. 'core': the core team, with the positions people can apply for.
+  kind: { type: String, enum: ['members', 'core'], default: 'members' },
+  positions: { type: [String], default: [] },
   startedAt: { type: Date },
   endedAt: { type: Date },
   snapshot: { type: mongoose.Schema.Types.Mixed },

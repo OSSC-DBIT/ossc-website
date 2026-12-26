@@ -11,9 +11,9 @@ export async function currentDrive() {
   return (await getSiteSettings()).recruitment.drive || '';
 }
 
-async function setCurrentDrive(name) {
+async function setCurrentDrive(drive) {
   const data = await getSiteSettings();
-  await Settings.updateOne({ key: 'site' }, { $set: { data: { ...data, recruitment: { ...data.recruitment, drive: name } } } }, { upsert: true });
+  await Settings.updateOne({ key: 'site' }, { $set: { data: { ...data, recruitment: { ...data.recruitment, ...drive } } } }, { upsert: true });
 }
 
 /** Numbers only: nothing here identifies a person. */
@@ -49,7 +49,8 @@ async function knownNames(current) {
 
 /** Every drive with its numbers, current one first, then newest. */
 export async function listDrives() {
-  const current = await currentDrive();
+  const { recruitment } = await getSiteSettings();
+  const current = recruitment.drive || '';
   const docs = new Map((await Drive.find().lean()).map((d) => [d.name, d]));
   const drives = await Promise.all(
     (await knownNames(current)).map(async (name) => {
@@ -57,7 +58,8 @@ export async function listDrives() {
       const live = await summarize(name);
       // Applications deleted since the drive ended: the saved numbers are the true ones.
       const stats = doc?.snapshot && doc.snapshot.total > live.total ? doc.snapshot : live;
-      return { name, current: name === current, stored: live.total, startedAt: doc?.startedAt ?? stats.firstAt, endedAt: doc?.endedAt ?? null, purgedAt: doc?.purgedAt ?? null, ...stats };
+      const { kind, positions } = name === current ? recruitment : { kind: doc?.kind ?? 'members', positions: doc?.positions ?? [] };
+      return { name, kind, positions, current: name === current, stored: live.total, startedAt: doc?.startedAt ?? stats.firstAt, endedAt: doc?.endedAt ?? null, purgedAt: doc?.purgedAt ?? null, ...stats };
     }),
   );
   const time = (d) => new Date(d.startedAt ?? 0).getTime();
@@ -80,23 +82,27 @@ async function saveSnapshot(name, extra = {}) {
 }
 
 /** Ends the current drive (saving its numbers) and makes `name` the current one. */
-export async function startDrive(name) {
-  const current = await currentDrive();
+export async function startDrive({ name, kind = 'members', positions = [] }) {
+  const { recruitment } = await getSiteSettings();
+  const current = recruitment.drive || '';
   await assertUnused(name, current);
   const now = new Date();
-  if (current || (await Application.exists({ drive: current }))) await saveSnapshot(current, { endedAt: now });
-  await Drive.create({ name, startedAt: now });
-  await setCurrentDrive(name);
+  if (current || (await Application.exists({ drive: current }))) await saveSnapshot(current, { endedAt: now, kind: recruitment.kind, positions: recruitment.positions });
+  await Drive.create({ name, kind, positions, startedAt: now });
+  await setCurrentDrive({ drive: name, kind, positions });
 }
 
-export async function renameDrive(from, to) {
+/** Renames a drive; for a core team drive, `positions` replaces the ones people can choose. */
+export async function renameDrive(from, to, positions) {
   const current = await currentDrive();
   if (!(await knownNames(current)).includes(from)) throw new HttpError(404, 'Drive not found');
   await assertUnused(to, current, from);
   await Application.updateMany({ drive: from }, { $set: { drive: to } }, { timestamps: false });
   await Applicant.updateMany({ 'lastDecision.drive': from }, { $set: { 'lastDecision.drive': to } });
   await Drive.updateOne({ name: from }, { $set: { name: to } }, { upsert: true });
-  if (from === current) await setCurrentDrive(to);
+  if (positions) await Drive.updateOne({ name: to, kind: 'core' }, { $set: { positions } });
+  const isCore = (await getSiteSettings()).recruitment.kind === 'core';
+  if (from === current) await setCurrentDrive({ drive: to, ...(positions && isCore ? { positions } : {}) });
 }
 
 /** Deletes the applications of a finished drive, keeping its statistics. */

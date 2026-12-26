@@ -4,6 +4,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { Applicant } from '../models/Applicant.js';
 import { Application } from '../models/Application.js';
 import { Block } from '../models/Block.js';
+import { Mail } from '../models/Mail.js';
 import { identifiers, matchBlock } from '../services/blocks.js';
 import { HttpError, escapeRegex } from '../lib/util.js';
 import { toCsv } from '../lib/application.js';
@@ -86,6 +87,8 @@ applicantsRouter.delete('/:id', async (req, res) => {
   const applicant = await Applicant.findByIdAndDelete(req.params.id);
   if (!applicant) throw new HttpError(404, 'Not found');
   const { deletedCount } = await Application.deleteMany({ applicant: applicant._id });
+  // Also from messages sent or waiting to be sent.
+  await Mail.updateMany({}, { $pull: { recipients: { email: { $in: [applicant.primaryEmail, ...applicant.emails] } } } });
   res.json({ deleted: { applicant: 1, applications: deletedCount } });
 });
 

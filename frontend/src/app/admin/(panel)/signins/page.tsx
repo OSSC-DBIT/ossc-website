@@ -33,7 +33,7 @@ interface Resp {
   summary: { total: number; applied: number; notApplied: number; byProvider: Partial<Record<OAuthProvider, number>> };
 }
 
-const STATUS_LABEL: Record<string, string> = { pending: 'Pending', under_review: 'Under review', accepted: 'Accepted', rejected: 'Rejected' };
+const STATUS_LABEL: Record<string, string> = { pending: 'Pending', under_review: 'Under review', shortlisted: 'Accepted (test)', accepted: 'Selected', rejected: 'Rejected' };
 
 export default function SigninsAdmin() {
   const [data, setData] = useState<Resp | null>(null);

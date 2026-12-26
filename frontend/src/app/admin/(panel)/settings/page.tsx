@@ -163,7 +163,7 @@ export default function SettingsAdmin() {
           </Field>
           <div>
             <p className="label">Current drive</p>
-            <p className="text-sm">{s.recruitment.drive || 'Unnamed drive'}</p>
+            <p className="text-sm">{s.recruitment.drive || 'Unnamed drive'} ({s.recruitment.kind === 'core' ? 'core team' : 'new members'})</p>
             <Link href="/admin/drives" className="mt-1.5 inline-block text-xs text-brand hover:underline">
               Start a new drive or rename this one
             </Link>

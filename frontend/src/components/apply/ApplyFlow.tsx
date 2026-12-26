@@ -14,7 +14,8 @@ type Step = 'loading' | 'signin' | 'status' | 'form' | 'done';
 export const STATUS_LABEL: Record<Application['status'], string> = {
   pending: 'Submitted',
   under_review: 'Under review',
-  accepted: 'Accepted',
+  shortlisted: 'Accepted for the test',
+  accepted: 'Selected',
   rejected: 'Not selected this drive',
 };
 
@@ -97,7 +98,9 @@ export function ApplyFlow() {
   }
 
   const win = options?.window;
-  const decided = application && ['accepted', 'rejected'].includes(application.status);
+  const core = options?.kind === 'core';
+  const statusText = (a: Pick<Application, 'status' | 'kind'>) => (a.status === 'shortlisted' && a.kind === 'core' ? 'Accepted for the interview' : STATUS_LABEL[a.status]);
+  const decided = application && ['shortlisted', 'accepted', 'rejected'].includes(application.status);
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
@@ -159,24 +162,34 @@ export function ApplyFlow() {
                 <p className="text-sm text-faint">Your application</p>
                 <h2 className="mt-1 text-2xl font-semibold">{application.fullName}</h2>
                 <p className="text-sm text-muted-foreground">
+                  {application.position && `${application.position} - `}
                   {application.year} year - {application.course} - Section {application.section} - {application.usn}
                 </p>
               </div>
               <span
                 className={cn(
                   'chip py-1 text-sm',
+                  application.status === 'shortlisted' && 'border-sky-500/40 text-sky-300',
                   application.status === 'accepted' && 'border-green-500/40 text-green-300',
                   application.status === 'rejected' && 'border-red-500/30 text-red-300',
                   !decided && 'border-brand/30 text-brand',
                 )}
               >
-                {STATUS_LABEL[application.status]}
+                {statusText(application)}
               </span>
             </div>
             <p className="mt-4 text-sm text-faint">
               Submitted {formatDateTime(application.createdAt)}
               {application.updatedAt !== application.createdAt && `, last edited ${formatDateTime(application.updatedAt)}`}.
             </p>
+            {application.status === 'shortlisted' && (
+              <div className="mt-4 rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 text-sm">
+                <p className="font-medium">{application.kind === 'core' ? 'You are invited to the interview.' : 'You can write the screening test.'}</p>
+                <p className="mt-1 text-muted-foreground">
+                  {application.test?.date ? [application.test.date, application.test.time, application.test.venue].filter(Boolean).join(', ') : 'The date will be announced.'}
+                </p>
+              </div>
+            )}
             {decided ? (
               <p className="mt-4 text-sm text-muted-foreground">{application.emailed
                   ? 'A decision has been made and emailed to you.'
@@ -203,7 +216,7 @@ export function ApplyFlow() {
           session?.blocked ? (
             <div className="card p-6 text-sm text-muted-foreground">You cannot apply at the moment. Contact the core team if you think this is a mistake.</div>
           ) : session?.locked === 'accepted' ? (
-            <div className="card p-6 text-sm text-muted-foreground">You were already accepted, so there is no need to apply again.</div>
+            <div className="card p-6 text-sm text-muted-foreground">You were already selected{core ? ' in this drive' : ''}, so there is no need to apply again.</div>
           ) : session?.locked ? (
             <div className="card p-6 text-sm text-muted-foreground">
               Your application in this drive was already decided, so you cannot submit another one. You can apply again in the next drive.
@@ -237,7 +250,7 @@ export function ApplyFlow() {
                   <span className="min-w-0">
                     <span className="block truncate">{a.drive || 'Earlier drive'}</span>
                     <span className="text-xs text-faint">
-                      {a.status === 'rejected' ? 'Not selected' : a.status === 'accepted' ? 'Accepted' : 'Not decided'}, submitted {formatDateTime(a.createdAt)}
+                      {a.status === 'rejected' ? 'Not selected' : a.status === 'accepted' ? 'Selected' : a.status === 'shortlisted' ? 'Accepted for the test' : 'Not decided'}, submitted {formatDateTime(a.createdAt)}
                     </span>
                   </span>
                   <button onClick={() => removePast(a._id, a.drive)} className="rounded-lg p-2 text-faint hover:bg-red-500/10 hover:text-red-300" aria-label={`Delete the application from ${a.drive || 'an earlier drive'}`}>
@@ -254,7 +267,7 @@ export function ApplyFlow() {
             <CheckCircle2 className="mx-auto size-10 text-brand" aria-hidden="true" />
             <h2 className="mt-4 text-2xl font-semibold">Application saved</h2>
             <p className="mx-auto mt-2 max-w-md text-muted-foreground">
-              Join the WhatsApp group for announcements about the screening test. The decision reaches you by email.
+              Join the WhatsApp group for announcements about the {core ? 'interviews' : 'screening test'}. The decision reaches you by email.
             </p>
             <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
               {safeHref(whatsapp || options?.whatsapp) && (
@@ -296,13 +309,20 @@ export function ApplyFlow() {
         <div className="card p-5">
           <p className="text-sm font-medium">How selection works</p>
           <ol className="mt-3 space-y-3 text-sm text-muted-foreground">
-            {[
+            {(core
+              ? [
+                  'Sign in with Google, GitHub or LinkedIn, pick a position and submit the form.',
+                  'The core team and faculty leads review what you have done.',
+                  'Shortlisted people get an email with the interview date.',
+                  'The result reaches you by email.',
+                ]
+              : [
               'Sign in with Google, GitHub or LinkedIn and submit the form.',
               'Screening test: programming fundamentals for 1st-3rd sem, DSA, DBMS and networks for 5th-7th sem.',
               'Short interview where required.',
               'Provisional first month: Ubuntu, Git and your first PR.',
               'Confirmed on merit after the first monthly evaluation.',
-            ].map((t, i) => (
+            ]).map((t, i) => (
               <li key={t} className="flex gap-3">
                 <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand/15 text-[11px] font-semibold text-brand">{i + 1}</span>
                 {t}

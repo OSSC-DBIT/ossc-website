@@ -18,6 +18,7 @@ import { contributionsRouter, contributorsAdminRouter } from './routes/contribut
 import { applicantsRouter } from './routes/applicants.js';
 import { auditRouter } from './routes/audit.js';
 import { blocksRouter } from './routes/blocks.js';
+import { mailRouter } from './routes/mail.js';
 import { drivesRouter } from './routes/drives.js';
 import { kv } from './lib/kv.js';
 
@@ -72,6 +73,7 @@ export function createApp() {
   api.use('/audit', auditRouter);
   api.use('/blocks', blocksRouter);
   api.use('/drives', drivesRouter);
+  api.use('/mail', mailRouter);
   api.use((_req, _res) => {
     throw new HttpError(404, 'Not found');
   });

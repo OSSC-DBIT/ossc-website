@@ -25,7 +25,8 @@ interface Stats {
 const STATUS = [
   { key: 'pending', label: 'Pending', color: '#a1a1aa' },
   { key: 'under_review', label: 'Under review', color: '#fb923c' },
-  { key: 'accepted', label: 'Accepted', color: '#4ade80' },
+  { key: 'shortlisted', label: 'Accepted (test)', color: '#60a5fa' },
+  { key: 'accepted', label: 'Selected', color: '#4ade80' },
   { key: 'rejected', label: 'Rejected', color: '#f87171' },
 ];
 const YEARS = ['1st', '2nd', '3rd', '4th'];
@@ -114,7 +115,7 @@ export default function InsightsPage() {
             <Kpi label="GitHub connected" value={s.profiles.github} sub={pct(s.profiles.github, s.total)} />
             <Kpi label="LinkedIn connected" value={s.profiles.linkedin} sub={pct(s.profiles.linkedin, s.total)} />
             <Kpi label="Both connected" value={s.profiles.both} sub={pct(s.profiles.both, s.total)} />
-            <Kpi label="Accepted" value={s.byStatus.accepted || 0} sub={pct(s.byStatus.accepted || 0, s.total)} />
+            <Kpi label="Selected" value={s.byStatus.accepted || 0} sub={pct(s.byStatus.accepted || 0, s.total)} />
           </div>
 
           <ChartCard title="Applications per day" subtitle="Last 60 days (IST)">

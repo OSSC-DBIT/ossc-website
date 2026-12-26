@@ -13,7 +13,8 @@ settingsRouter.get('/', async (_req, res) => {
 settingsRouter.put('/', requireAuth, async (req, res) => {
   const data = parse(settingsInput, req.body);
   // The current drive changes only through /api/drives, never from a page left open in a tab.
-  data.recruitment.drive = (await getSiteSettings()).recruitment.drive;
+  const { drive, kind, positions } = (await getSiteSettings()).recruitment;
+  Object.assign(data.recruitment, { drive, kind, positions });
   await Settings.findOneAndUpdate(
     { key: 'site' },
     { $set: { data } },

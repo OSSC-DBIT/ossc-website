@@ -10,7 +10,7 @@ const consentSchema = new mongoose.Schema({ acceptedAt: Date, version: String },
 
 // One entry per status change. Shown to admins only.
 const historySchema = new mongoose.Schema(
-  { status: String, reason: String, testDate: String, by: String, at: Date },
+  { status: String, reason: String, testDate: String, testTime: String, testVenue: String, by: String, at: Date },
   { _id: false, id: false },
 );
 const notificationSchema = new mongoose.Schema(
@@ -44,6 +44,10 @@ const applicationSchema = new mongoose.Schema(
     decidedBy: { type: String, default: '' },
     // Recruitment drive this application was submitted in (settings.recruitment.drive).
     drive: { type: String, default: '' },
+    // 'core' for core team drives, which also ask for a position and experience.
+    kind: { type: String, enum: ['members', 'core'], default: 'members' },
+    position: { type: String, default: '' },
+    experience: { type: String, default: '' },
     history: { type: [historySchema], default: [] },
     // What happened to the email about the current decision.
     notification: { type: notificationSchema, default: undefined },

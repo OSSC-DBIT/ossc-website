@@ -1,9 +1,11 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2, Lock } from 'lucide-react';
 import { api } from '@/lib/api';
+import type { OAuthProvider } from '@/lib/types';
+import { SIGNIN_ERRORS, SignInOptions } from '@/components/apply/SignIn';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -11,6 +13,18 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const [providers, setProviders] = useState<OAuthProvider[]>([]);
+
+  useEffect(() => {
+    api<{ providers: OAuthProvider[] }>('/auth/providers').then((r) => setProviders(r.providers)).catch(() => {});
+    // A failed provider sign-in comes back as ?error=<code>.
+    const code = new URLSearchParams(window.location.search).get('error');
+    if (code) {
+      setError(SIGNIN_ERRORS[code] ?? SIGNIN_ERRORS.invalid_request);
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -42,6 +56,12 @@ export default function LoginPage() {
           <p role="alert" className="mt-6 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
             {error}
           </p>
+        )}
+        {providers.length > 0 && (
+          <div className="mt-6">
+            <SignInOptions providers={providers} mode="admin" />
+            <p className="mt-6 border-t border-line pt-4 text-xs text-faint">Or use your admin email and password</p>
+          </div>
         )}
         <label htmlFor="email" className="label mt-6">
           Email

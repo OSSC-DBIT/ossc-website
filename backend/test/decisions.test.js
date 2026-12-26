@@ -67,7 +67,42 @@ describe('a decision is final for its drive', () => {
     expect((await student.get('/api/apply/mine')).body).toMatchObject({ past: [], application: { drive: '2027' } });
   });
 
-  it('an accepted application stays locked in later drives', async () => {
+  it('accepted for the test, then selected: two different emails', async () => {
+    const outbox = [];
+    useTestOutbox(outbox);
+    const { admin, student, id, decision } = await decided('shortlisted', { nextTestDate: '2027-01-15', testTime: '14:30', testVenue: 'Lab <A-306>', reason: 'Bring your ID card' });
+    expect(decision.notified).toBe('sent');
+    expect(outbox[0].subject).toContain('accepted for the screening test');
+    for (const text of ['write the screening test', 'Friday, 15 January 2027', '2:30 PM', 'Lab &lt;A-306&gt;', 'Bring your ID card', 'not the final selection']) expect(outbox[0].html).toContain(text);
+    expect(outbox[0].html).not.toContain('Welcome to the club');
+
+    const mine = (await student.get('/api/apply/mine')).body;
+    expect(mine).toMatchObject({ locked: 'shortlisted', application: { status: 'shortlisted', test: { time: '2:30 PM', venue: 'Lab <A-306>' } } });
+    const edit = await student.post('/api/apply').send(FORM);
+    expect(edit.status).toBe(409);
+    expect(edit.body.error).toContain('already been accepted');
+
+    await admin.post(`/api/applications/${id}/resend-email`);
+    expect(outbox[1].html).toBe(outbox[0].html);
+
+    await admin.patch(`/api/applications/${id}`).send({ status: 'accepted' });
+    expect(outbox).toHaveLength(3);
+    expect(outbox[2].subject).toContain('You are selected');
+    expect(outbox[2].html).toContain('Welcome to the club');
+    expect((await admin.get('/api/applications/export')).text).toContain('Selected');
+  });
+
+  it('a test invitation works without details, refuses a bad time, and does not block the next drive', async () => {
+    const outbox = [];
+    useTestOutbox(outbox);
+    const { admin, student, id } = await decided('shortlisted');
+    expect(outbox[0].html).toContain('announce the test date');
+    expect((await admin.patch(`/api/applications/${id}`).send({ status: 'shortlisted', testTime: '25:00' })).status).toBe(400);
+    await setDrive('2027');
+    expect((await student.post('/api/apply').send(FORM)).status).toBe(201);
+  });
+
+  it('a selected application stays locked in later drives', async () => {
     const { student } = await decided('accepted', { notify: false });
     await setDrive('2027');
     expect((await student.post('/api/apply').send(FORM)).status).toBe(409);

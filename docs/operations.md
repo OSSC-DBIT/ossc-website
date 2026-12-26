@@ -1,6 +1,6 @@
 # Running the club site (admin guide)
 
-Everything on the public site is managed from the admin panel at `/admin`. Sign in with your admin email and password.
+Everything on the public site is managed from the admin panel at `/admin`. Sign in with Google, GitHub or LinkedIn, or with your admin email and password. A provider account works when its verified email is an admin's email, or when you connected it in **Admins & account**.
 
 ## Panel sections
 
@@ -15,16 +15,22 @@ Everything on the public site is managed from the admin panel at `/admin`. Sign 
 | **Members** | People on the Members page: photo, name, role, group, GitHub, LinkedIn, website, bio. |
 | **Projects** | Curated club projects shown on the OSS page. |
 | **Site content** | Club name, hero, about, mission, vision, stats, tracks, FAQ, achievements, social links, recruitment window. |
-| **Admins & account** | Change your password (signs out your other devices), add or remove admins, see recent admin activity. |
+| **Admins & account** | Connect Google, GitHub or LinkedIn for sign-in, change your password (signs out your other devices), add or remove admins, see recent admin activity. |
 
 On a phone, open the menu with the button at the top right. Tables become cards on small screens.
 
 ## Recruitment drive
 
-1. **Drives > Start a new drive**: give it a name. Earlier applications are kept, and everyone who was not accepted can apply again. Then in **Site content > Recruitment** switch applications on and, optionally, set the closing time (IST). The home page and `/apply` show the state immediately.
+1. **Drives > Start a new drive**: give it a name. Earlier applications are kept, and everyone who was not selected can apply again. Then in **Site content > Recruitment** switch applications on and, optionally, set the closing time (IST). The home page and `/apply` show the state immediately.
+   Choose **Core team** instead of **New members** to recruit for core team positions: the form then asks for a position and past work, current members can apply, and the emails talk about an interview. One drive is open at a time.
 2. Applicants sign in with Google, GitHub or LinkedIn, connect GitHub and/or LinkedIn (at least one is required), fill in the form, accept the Privacy Policy and Terms, complete the captcha and submit. They can edit until a reviewer decides, and withdraw at any time.
 3. **Applications**: filter by year, branch, section, entry type, profiles, languages, coding profiles and dates. Open an application to read it.
-4. Set the status to **Under review** while you shortlist. **Accepted** or **Rejected** sends one email to the applicant (a rejection can include feedback and the next test date). A decision is final for the drive, even if the applicant withdraws. If the email fails, open the application and use **Send decision email**.
+4. Set the status to **Under review** while you shortlist. Each decision sends one email:
+   - **Accepted (test)**: they can write the screening test, with the date, time, venue and note you enter. The details stay filled in for the next person.
+   - **Selected**: after the test, welcomes them to the club.
+   - **Rejected**: can include feedback and the next test date.
+
+   A decision is final for the drive, even if the applicant withdraws. If the email fails, open the application and use **Send decision email**.
 5. **Export CSV** for offline work. Exports respect the current filters.
 6. After the drive, switch applications off. Add the confirmed people under **Members**.
 
@@ -33,6 +39,16 @@ On a phone, open the menu with the button at the top right. Tables become cards 
 **Blocking**: use **Block** in an application, the block button in **Sign-ins**, or **Blocked > Block someone** for typed-in details. A blocked person can sign in but cannot submit or edit, also not from another account sharing an email, USN, phone or linked account. They never see the reason. Remove a block under **Blocked**.
 
 Rules enforced on every application (ported from the previous club site): VTU USN format with college code `1DB`, admission year matching the academic year and lateral entry, branch code, registration numbers for 1st years and lateral 2nd years, and one application per email, USN and phone.
+
+## Mail
+
+**Mail** sends a message to applicants (by drive and status), people who signed in but never applied, all admins, or typed addresses. Core members have no email address on the site, so type theirs.
+
+- `{name}` becomes the person's first name. Use **Preview** and **Send test** first.
+- Everyone gets a separate email. Sending runs in the background, about two a second, and continues after a restart.
+- After five failures in a row it stops. Fix the cause, open the message and choose **Send to the remaining**.
+- Mail providers have daily limits (a normal Gmail account allows about 500 a day).
+- The logo in every email is `backend/src/assets/logo.jpg`; it is embedded, so it does not depend on the site being reachable.
 
 ## Members page
 

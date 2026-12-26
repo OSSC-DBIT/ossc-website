@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Ban, Download, ExternalLink, Loader2, Search, Trash2 } from 'lucide-react';
+import { Ban, Mail, Download, ExternalLink, Loader2, Search, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { Application, ApplicationStatus, BlockEntry } from '@/lib/types';
 import { cn, formatDateTime, safeHref } from '@/lib/utils';
@@ -15,7 +15,8 @@ import { PROFILE_OPTIONS } from '@/lib/filters';
 const STATUSES: { value: ApplicationStatus; label: string }[] = [
   { value: 'pending', label: 'Pending' },
   { value: 'under_review', label: 'Under review' },
-  { value: 'accepted', label: 'Accepted' },
+  { value: 'shortlisted', label: 'Accepted (test)' },
+  { value: 'accepted', label: 'Selected' },
   { value: 'rejected', label: 'Rejected' },
 ];
 const YEARS = ['1st', '2nd', '3rd', '4th'];
@@ -24,6 +25,7 @@ const BRANCHES = ['CSE', 'AI ML', 'AI DS', 'ISE', 'ECE', 'EEE', 'IOT', 'MECHANIC
 const STATUS_STYLE: Record<ApplicationStatus, string> = {
   pending: 'border-line-strong text-muted-foreground',
   under_review: 'border-brand/40 text-brand',
+  shortlisted: 'border-sky-500/40 text-sky-300',
   accepted: 'border-green-500/40 text-green-300',
   rejected: 'border-red-500/40 text-red-300',
 };
@@ -91,7 +93,7 @@ export default function ApplicationsAdmin() {
 
   return (
     <>
-      <PageTitle title="Applications" intro="Recruitment submissions. Accepting or rejecting emails the applicant once.">
+      <PageTitle title="Applications" intro="Accepted invites them to the test, Selected welcomes them to the club. Each decision emails the applicant once.">
         <a href={`/api/applications/export?${query}`} className="btn-ghost">
           <Download className="size-4" aria-hidden="true" /> Export CSV
         </a>
@@ -113,7 +115,7 @@ export default function ApplicationsAdmin() {
       </div>
 
       {stats && (
-        <div className="mb-6 grid grid-cols-3 gap-2 sm:gap-3 md:grid-cols-5">
+        <div className="mb-6 grid grid-cols-3 gap-2 sm:gap-3 md:grid-cols-6">
           <button onClick={() => setF('status', '')} className={cn('card p-4 text-left', !filters.status && 'border-brand/40')}>
             <p className="text-2xl font-semibold">{stats.total}</p>
             <p className="text-xs text-faint">Total</p>
@@ -209,6 +211,7 @@ export default function ApplicationsAdmin() {
                   <span>
                     {a.course} {a.section}
                   </span>
+                  {a.position && <span className="text-brand">{a.position}</span>}
                   {a.github?.login && <span>@{a.github.login}</span>}
                   {a.linkedin?.providerId && <span>LinkedIn</span>}
                 </p>
@@ -262,6 +265,7 @@ export default function ApplicationsAdmin() {
                   </td>
                   <td className="px-4 py-3">
                     {a.course} <span className="text-faint">{a.section}</span>
+                    {a.position && <p className="text-xs text-brand">{a.position}</p>}
                   </td>
                   <td className="px-4 py-3">
                     <span className="flex gap-1.5" aria-label={`GitHub ${a.github?.login ? 'connected' : 'not connected'}, LinkedIn ${a.linkedin?.providerId ? 'connected' : 'not connected'}`}>
@@ -313,6 +317,16 @@ const MAIL_STATUS: Record<string, string> = {
   unknown: 'No record of a decision email.',
 };
 
+// The last test invitation typed in, so inviting many people does not mean retyping it.
+const TEST_KEY = 'ossc-test-details';
+function lastTest(): { date: string; time: string; venue: string; note: string } {
+  try {
+    return { date: '', time: '', venue: '', note: '', ...JSON.parse(localStorage.getItem(TEST_KEY) ?? '{}') };
+  } catch {
+    return { date: '', time: '', venue: '', note: '' };
+  }
+}
+
 function ApplicationDetail({
   app,
   onClose,
@@ -327,6 +341,7 @@ function ApplicationDetail({
   const [status, setStatus] = useState<ApplicationStatus>(app.status);
   const [reason, setReason] = useState('');
   const [nextTestDate, setNextTestDate] = useState('');
+  const [test, setTest] = useState(lastTest);
   const [notify, setNotify] = useState(true);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState<{ others: Application[]; block: BlockEntry | null } | null>(null);
@@ -365,8 +380,15 @@ function ApplicationDetail({
     try {
       const res = await api<{ item: Application; changed: boolean; notified: string; notifyError?: string }>(`/applications/${app._id}`, {
         method: 'PATCH',
-        json: { status, reason, nextTestDate, notify },
+        json: status === 'shortlisted' ? { status, reason: test.note, nextTestDate: test.date, testTime: test.time, testVenue: test.venue, notify } : { status, reason, nextTestDate, notify },
       });
+      if (status === 'shortlisted') {
+        try {
+          localStorage.setItem(TEST_KEY, JSON.stringify(test));
+        } catch {
+          /* storage disabled: they retype it */
+        }
+      }
       onUpdated(res.item);
       const mail = {
         sent: ' Decision email sent.',
@@ -415,6 +437,7 @@ function ApplicationDetail({
     ['Year', `${app.year} (${app.entryType})`],
     ['Branch / section', `${app.course} / ${app.section}`],
     ['Drive', driveLabel(app.drive)],
+    ...(app.kind === 'core' ? ([['Position', app.position]] as [string, React.ReactNode][]) : []),
   ];
   if (app.languages.length) rows.push(['Languages', app.languages.join(', ')]);
   rows.push([
@@ -442,7 +465,8 @@ function ApplicationDetail({
 
   const links = app.extraLinks;
 
-  const decided = status === 'accepted' || status === 'rejected';
+  const isDecision = (s: ApplicationStatus) => s === 'shortlisted' || s === 'accepted' || s === 'rejected';
+  const decided = isDecision(status);
 
   return (
     <>
@@ -472,6 +496,12 @@ function ApplicationDetail({
             <p className="text-xs text-faint">Statement of intent</p>
             <p className="mt-1.5 rounded-xl border border-line bg-bg p-4 text-sm leading-relaxed whitespace-pre-wrap">{app.about}</p>
           </div>
+          {app.experience && (
+            <div>
+              <p className="text-xs text-faint">What they have done</p>
+              <p className="mt-1.5 rounded-xl border border-line bg-bg p-4 text-sm leading-relaxed whitespace-pre-wrap">{app.experience}</p>
+            </div>
+          )}
           {(app.history?.length ?? 0) > 0 && (
             <div>
               <p className="text-xs text-faint">Review history</p>
@@ -484,6 +514,9 @@ function ApplicationDetail({
                         {h.by}, {formatDateTime(h.at)}
                       </span>
                     </p>
+                    {h.status === 'shortlisted' && (h.testDate || h.testTime || h.testVenue) && (
+                      <p className="mt-1 text-muted-foreground">{app.kind === 'core' ? 'Interview' : 'Test'}: {[h.testDate, h.testTime, h.testVenue].filter(Boolean).join(', ')}</p>
+                    )}
                     {h.reason && <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{h.reason}</p>}
                   </li>
                 ))}
@@ -532,6 +565,24 @@ function ApplicationDetail({
               ))}
             </select>
           </Field>
+          {status === 'shortlisted' && app.status !== 'shortlisted' && (
+            <>
+              <p className="text-xs text-faint">{app.kind === 'core' ? 'Invites them to the core team interview.' : 'Tells them they can write the screening test.'} The details below go in the email and stay filled in for the next person.</p>
+              <Field label={app.kind === 'core' ? 'Interview date' : 'Test date'} htmlFor="t-date" hint="Empty: the email says it will be announced.">
+                <input id="t-date" type="date" className="input" value={test.date} onChange={(e) => setTest({ ...test, date: e.target.value })} />
+              </Field>
+              <Field label="Time" htmlFor="t-time">
+                <input id="t-time" type="time" className="input" value={test.time} onChange={(e) => setTest({ ...test, time: e.target.value })} />
+              </Field>
+              <Field label="Venue" htmlFor="t-venue">
+                <input id="t-venue" className="input" maxLength={200} value={test.venue} onChange={(e) => setTest({ ...test, venue: e.target.value })} />
+              </Field>
+              <Field label="Extra note (optional)" htmlFor="t-note">
+                <textarea id="t-note" rows={2} maxLength={1000} className="input" value={test.note} onChange={(e) => setTest({ ...test, note: e.target.value })} />
+              </Field>
+            </>
+          )}
+          {status === 'accepted' && app.status !== 'accepted' && <p className="text-xs text-faint">Sends the welcome email: they are in the {app.kind === 'core' ? 'core team' : 'club'}.</p>}
           {status === 'rejected' && (
             <>
               <Field label="Feedback (in email)" htmlFor="reason">
@@ -551,7 +602,7 @@ function ApplicationDetail({
           <button className="btn-primary w-full" onClick={save} disabled={busy || status === app.status}>
             {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} Update status
           </button>
-          {(app.status === 'accepted' || app.status === 'rejected') && (
+          {isDecision(app.status) && (
             <div className="space-y-2 border-t border-line pt-4">
               <p className={`text-xs ${app.notification?.status === 'failed' ? 'text-red-300' : 'text-faint'}`}>
                 {MAIL_STATUS[app.notification?.status ?? 'unknown']}
@@ -561,6 +612,9 @@ function ApplicationDetail({
               </button>
             </div>
           )}
+          <Link href={`/admin/mail?to=${encodeURIComponent(app.email)}`} className="btn-ghost w-full">
+            <Mail className="size-4" aria-hidden="true" /> Write an email
+          </Link>
           {more &&
             (more.block ? (
               <button className="btn-ghost w-full" onClick={() => unblock(more.block!)}>

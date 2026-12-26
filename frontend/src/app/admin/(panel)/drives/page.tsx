@@ -5,15 +5,17 @@ import Link from 'next/link';
 import { Download, Loader2, PencilLine, Plus, Trash2 } from 'lucide-react';
 import { ApiError, api } from '@/lib/api';
 import { driveLabel, driveParam, type DriveInfo } from '@/lib/drives';
-import { formatDateTime } from '@/lib/utils';
+import type { DriveKind } from '@/lib/types';
+import { cn, formatDateTime } from '@/lib/utils';
 import { PageTitle } from '@/components/admin/AdminShell';
-import { Field, Modal, useToast } from '@/components/admin/ui';
+import { Field, Modal, TagsInput, useToast } from '@/components/admin/ui';
 import { ChartCard, StackedBars } from '@/components/charts';
 
 const STATUS = [
   { key: 'pending', label: 'Pending', color: '#a1a1aa' },
   { key: 'under_review', label: 'Under review', color: '#fb923c' },
-  { key: 'accepted', label: 'Accepted', color: '#4ade80' },
+  { key: 'shortlisted', label: 'Accepted (test)', color: '#60a5fa' },
+  { key: 'accepted', label: 'Selected', color: '#4ade80' },
   { key: 'rejected', label: 'Rejected', color: '#f87171' },
 ];
 
@@ -25,7 +27,7 @@ const breakdown = (o: Record<string, number>) =>
 
 export default function DrivesAdmin() {
   const [drives, setDrives] = useState<DriveInfo[] | null>(null);
-  const [editing, setEditing] = useState<{ from: string | null } | null>(null);
+  const [editing, setEditing] = useState<{ from: DriveInfo | null } | null>(null);
   const toast = useToast();
 
   useEffect(() => {
@@ -82,6 +84,7 @@ export default function DrivesAdmin() {
                   <div className="min-w-0">
                     <h2 className="flex flex-wrap items-center gap-2 font-semibold break-words">
                       {driveLabel(d.name)}
+                      {d.kind === 'core' && <span className="chip">Core team</span>}
                       {d.current && <span className="chip border-brand/40 text-brand">Current</span>}
                     </h2>
                     <p className="mt-1 text-xs text-faint">
@@ -90,8 +93,8 @@ export default function DrivesAdmin() {
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => setEditing({ from: d.name })}>
-                      <PencilLine className="size-3.5" aria-hidden="true" /> Rename
+                    <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => setEditing({ from: d })}>
+                      <PencilLine className="size-3.5" aria-hidden="true" /> {d.kind === 'core' ? 'Edit' : 'Rename'}
                     </button>
                     {d.stored > 0 && (
                       <>
@@ -113,7 +116,7 @@ export default function DrivesAdmin() {
                     )}
                   </div>
                 </div>
-                <dl className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5">
+                <dl className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-6">
                   {[{ label: 'Applications', n: d.total }, ...STATUS.map((s) => ({ label: s.label, n: d.byStatus[s.key] ?? 0 }))].map((x) => (
                     <div key={x.label} className="flex flex-col-reverse">
                       <dt className="text-xs text-faint">{x.label}</dt>
@@ -121,6 +124,7 @@ export default function DrivesAdmin() {
                     </div>
                   ))}
                 </dl>
+                {d.positions.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Positions: {d.positions.join(', ')}.</p>}
                 {d.total > 0 && (
                   <p className="mt-3 text-xs text-muted-foreground">
                     Years: {breakdown(d.byYear)}. Branches: {breakdown(d.byCourse)}.
@@ -150,8 +154,12 @@ export default function DrivesAdmin() {
   );
 }
 
-function DriveForm({ from, current, onClose, onSaved }: { from: string | null; current?: DriveInfo; onClose: () => void; onSaved: (items: DriveInfo[], msg: string) => void }) {
-  const [name, setName] = useState(from ?? '');
+const DEFAULT_POSITIONS = ['DSA lead', 'Open source lead', 'Web and app lead', 'AI lead', 'Linux and systems lead', 'Events and outreach'];
+
+function DriveForm({ from, current, onClose, onSaved }: { from: DriveInfo | null; current?: DriveInfo; onClose: () => void; onSaved: (items: DriveInfo[], msg: string) => void }) {
+  const [name, setName] = useState(from?.name ?? '');
+  const [kind, setKind] = useState<DriveKind>(from?.kind ?? 'members');
+  const [positions, setPositions] = useState<string[]>(from?.positions ?? DEFAULT_POSITIONS);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const undecided = (current?.byStatus.pending ?? 0) + (current?.byStatus.under_review ?? 0);
@@ -160,8 +168,8 @@ function DriveForm({ from, current, onClose, onSaved }: { from: string | null; c
     e.preventDefault();
     setBusy(true);
     try {
-      const res = await api<{ items: DriveInfo[] }>(from === null ? '/drives' : '/drives/rename', { method: 'POST', json: from === null ? { name } : { from, to: name } });
-      onSaved(res.items, from === null ? `${name.trim()} is now the current drive` : 'Drive renamed');
+      const res = await api<{ items: DriveInfo[] }>(from === null ? '/drives' : '/drives/rename', { method: 'POST', json: from === null ? { name, kind, positions: kind === 'core' ? positions : [] } : { from: from.name, to: name, ...(kind === 'core' ? { positions } : {}) } });
+      onSaved(res.items, from === null ? `${name.trim()} is now the current drive` : 'Drive saved');
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not save');
       setBusy(false);
@@ -169,16 +177,41 @@ function DriveForm({ from, current, onClose, onSaved }: { from: string | null; c
   }
 
   return (
-    <Modal title={from === null ? 'Start a new drive' : `Rename ${driveLabel(from)}`} onClose={onClose}>
+    <Modal title={from === null ? 'Start a new drive' : `Edit ${driveLabel(from.name)}`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         <Field label="Name" htmlFor="drive-name" error={error} hint="For example 2027 January">
           <input id="drive-name" className="input" maxLength={60} required value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         {from === null && (
+          <fieldset>
+            <legend className="label">Who is it for?</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(
+                [
+                  ['members', 'New members', 'Joining the club, with the screening test.'],
+                  ['core', 'Core team', 'Positions in the core team, with an interview. Current members can apply too.'],
+                ] as const
+              ).map(([value, label, hint]) => (
+                <label key={value} className={cn('cursor-pointer rounded-xl border p-3', kind === value ? 'border-brand/60 bg-brand/10' : 'border-line')}>
+                  <span className="flex items-center gap-2 text-sm font-medium">
+                    <input type="radio" name="kind" className="accent-[var(--color-brand)]" checked={kind === value} onChange={() => setKind(value)} />
+                    {label}
+                  </span>
+                  <span className="mt-1 block text-xs text-faint">{hint}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {kind === 'core' && (
+          <Field label="Positions" htmlFor="drive-positions" hint="Applicants pick one. Type a position and press Enter.">
+            <TagsInput id="drive-positions" value={positions} onChange={setPositions} />
+          </Field>
+        )}
+        {from === null && (
           <div className="space-y-2 text-sm text-muted-foreground">
             <p>
-              {current?.total ? `The ${current.total} applications in "${driveLabel(current.name)}" are kept and stay visible here.` : 'New applications will go into this drive.'} Everyone who was not accepted can
-              apply again.
+              {current?.total ? `The ${current.total} applications in "${driveLabel(current.name)}" are kept and stay visible here.` : 'New applications will go into this drive.'} {kind === 'core' ? 'Anyone can apply, also members who were selected before.' : 'Everyone who was not selected can apply again.'}
             </p>
             {undecided > 0 && <p className="text-brand">{undecided} applications are still undecided. You can still decide them after starting the new drive.</p>}
             <p>
@@ -190,8 +223,8 @@ function DriveForm({ from, current, onClose, onSaved }: { from: string | null; c
           <button type="button" className="btn-ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn-primary" disabled={busy || !name.trim()}>
-            {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} {from === null ? 'Start drive' : 'Rename'}
+          <button type="submit" className="btn-primary" disabled={busy || !name.trim() || (kind === 'core' && !positions.length)}>
+            {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} {from === null ? 'Start drive' : 'Save'}
           </button>
         </div>
       </form>

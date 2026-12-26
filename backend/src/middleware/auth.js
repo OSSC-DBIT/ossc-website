@@ -72,6 +72,8 @@ export async function optionalAuth(req, _res, next) {
 function audit(req, res) {
   const path = req.originalUrl.split('?')[0];
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !path.endsWith('/export')) return;
+  // These only calculate something for the compose page.
+  if (path === '/api/mail/audience' || path === '/api/mail/preview') return;
   const { _id: adminId, email: adminEmail } = req.admin;
   res.on('finish', () => {
     if (res.statusCode >= 400) return;

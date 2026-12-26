@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { bootstrapAdmin, connectDb, seedFacultyLeads } from './db.js';
 import { connectRedis, disconnectRedis } from './lib/kv.js';
 import { mailConfigured, mailProviders } from './lib/mailer.js';
+import { resumeMail } from './services/mail.js';
 import { enabledProviders } from './services/oauth.js';
 import { scheduleSync } from './services/contributions.js';
 
@@ -22,6 +23,7 @@ const server = createApp().listen(config.port, () => {
   console.log(`[ossc] API listening on :${config.port}`);
   if (!config.github.token) console.warn('[ossc] GITHUB_TOKEN not set: GitHub API limited to 60 requests/hour.');
   scheduleSync();
+  resumeMail();
   if (!mailConfigured()) console.warn('[ossc] No email provider configured (RESEND_API_KEY or SMTP_*): accept/reject decision emails will not be sent.');
   else console.log(`[ossc] Email providers, in order: ${mailProviders().join(', ')}`);
   const providers = enabledProviders();

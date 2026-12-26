@@ -136,6 +136,8 @@ export const settingsInput = z.object({
     closedMessage: text(400),
     // Name of the current drive. A decision locks an applicant only within its own drive.
     drive: text(60).default(''),
+    kind: z.enum(['members', 'core']).default('members'),
+    positions: z.array(text(60)).max(20).default([]),
   }),
   stats: z.array(z.object({ value: text(20).min(1), label: text(60).min(1) })).max(8),
   domains: z
@@ -163,12 +165,14 @@ export const loginInput = z.object({
 });
 
 export const passwordInput = z.object({
-  currentPassword: z.string().min(1).max(200),
+  // Empty only for an admin who has no password yet.
+  currentPassword: z.string().max(200).default(''),
   newPassword: z.string().min(10, 'Use at least 10 characters').max(200),
 });
 
 export const adminInput = z.object({
   name: text(80).min(1),
   email: z.email().max(160),
-  password: z.string().min(10, 'Use at least 10 characters').max(200),
+  // Empty: they sign in with Google, GitHub or LinkedIn.
+  password: z.union([z.literal(''), z.string().min(10, 'Use at least 10 characters').max(200)]).default(''),
 });
