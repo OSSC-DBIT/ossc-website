@@ -1,9 +1,14 @@
 import type { Metadata } from 'next';
+import { pageMeta } from '@/lib/seo';
 import { PageHero } from '@/components/site/ui';
 import { ApplyFlow } from '@/components/apply/ApplyFlow';
 import { getSettings } from '@/lib/server-api';
 
-export const metadata: Metadata = { title: 'Apply', description: 'Apply to join the OpenSource Students Club at DBIT.' };
+export const metadata: Metadata = pageMeta({
+  title: 'Join the open source club at DBIT',
+  description: 'Apply to OSSC, the OpenSource Students Club at Don Bosco Institute of Technology (DBIT), Bangalore. Recruitment drives, how to apply and application status.',
+  path: '/apply',
+});
 
 export default async function ApplyPage() {
   const core = (await getSettings())?.recruitment.kind === 'core';

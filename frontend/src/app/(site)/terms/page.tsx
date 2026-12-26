@@ -1,10 +1,15 @@
 import type { Metadata } from 'next';
+import { pageMeta } from '@/lib/seo';
 import Link from 'next/link';
 import { LegalPage } from '@/components/site/LegalPage';
 import { getSettings } from '@/lib/server-api';
 import { FALLBACK_SETTINGS } from '@/lib/fallback';
 
-export const metadata: Metadata = { title: 'Terms & Conditions', description: 'Terms for applying to and being a member of OSSC DBIT.' };
+export const metadata: Metadata = pageMeta({
+  title: 'Terms & Conditions',
+  description: 'Terms for applying to and being a member of OSSC DBIT.',
+  path: '/terms',
+});
 
 export default async function TermsPage() {
   const s = (await getSettings()) ?? FALLBACK_SETTINGS;

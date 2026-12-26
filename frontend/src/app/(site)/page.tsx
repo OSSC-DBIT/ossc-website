@@ -1,5 +1,6 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import { getContributions, getCoreMembers, getEvents, getMembers, getSettings } from '@/lib/server-api';
 import { buildTeam, type TeamMember } from '@/lib/team';
 import { recruitmentOpen } from '@/lib/recruitment';
@@ -11,6 +12,19 @@ import { OrgMarquee } from '@/components/site/OrgMarquee';
 import { ActivityPanel } from '@/components/site/ActivityPanel';
 import { ClubBadge, ClubBento, MottoBand, TeamStrip, TracksMenu } from '@/components/site/HomeEffects';
 import Magnet from '@/components/Magnet';
+import { JsonLd } from '@/components/site/JsonLd';
+import { buildFaqs, faqLd, organizationLd, pageMeta } from '@/lib/seo';
+
+const TITLE = 'OSSC DBIT - Open Source Students Club, DBIT Bangalore';
+export const metadata: Metadata = {
+  ...pageMeta({
+    title: TITLE,
+    description:
+      'OSSC is the OpenSource Students Club at Don Bosco Institute of Technology (DBIT), Bangalore: DSA, open source projects, Linux and AI, run by students.',
+    path: '/',
+  }),
+  title: { absolute: TITLE },
+};
 
 /** Section title: one statement with a quieter follow-on sentence. */
 function Heading({ title, lead, id, aside }: { title: string; lead?: string; id?: string; aside?: React.ReactNode }) {
@@ -54,6 +68,7 @@ export default async function HomePage() {
   const team = buildTeam(members, coreMembers);
   const core = team.core;
   const open = recruitmentOpen(s.recruitment);
+  const faqs = buildFaqs(s, open);
   const coreDrive = s.recruitment.kind === 'core';
   const discord = safeHref(s.links.discord);
   const orgs = (contributions?.organizations ?? []).filter((o) => o.type === 'Organization');
@@ -109,7 +124,10 @@ export default async function HomePage() {
       ),
     },
   ];
-  return (    <>
+  return (
+    <>
+      <JsonLd data={organizationLd(s)} />
+      <JsonLd data={faqLd(faqs)} />
       {/* Hero */}
       <section className="relative -mt-[4.25rem] overflow-hidden pt-[4.25rem]">
         <AuroraBackground />
@@ -284,6 +302,22 @@ export default async function HomePage() {
             )}
           </div>
         )}
+      </section>
+
+      {/* Questions, answered in plain text for people, search and AI assistants */}
+      <section aria-labelledby="faq" className="container-x pb-24 sm:pb-32">
+        <Heading id="faq" title="Questions." lead="The short answers." />
+        <div className="overflow-hidden rounded-3xl border border-border bg-card">
+          {faqs.map((f, i) => (
+            <details key={f.q} open={i === 0} className="group border-border [&:not(:first-child)]:border-t">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 px-6 py-5 transition-colors hover:bg-white/[0.02] sm:px-8 [&::-webkit-details-marker]:hidden">
+                <h3 className="text-lg font-semibold">{f.q}</h3>
+                <ChevronDown className="size-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <p className="max-w-3xl px-6 pb-6 leading-relaxed text-muted-foreground sm:px-8">{f.a}</p>
+            </details>
+          ))}
+        </div>
       </section>
 
       {/* Closing call to action */}

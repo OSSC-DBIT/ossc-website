@@ -1,9 +1,14 @@
 import type { Metadata } from 'next';
+import { pageMeta } from '@/lib/seo';
 import { CalendarDays, History } from 'lucide-react';
 import { getEvents } from '@/lib/server-api';
 import { EmptyState, EventCard, PageHero } from '@/components/site/ui';
 
-export const metadata: Metadata = { title: 'Events', description: 'Workshops, talks, contests and hackathons by OSSC DBIT.' };
+export const metadata: Metadata = pageMeta({
+  title: 'Events, workshops and hackathons',
+  description: 'Workshops, talks, coding contests and hackathons by OSSC, the student open source club at DBIT Bangalore.',
+  path: '/events',
+});
 
 export default async function EventsPage() {
   const [upcoming, past] = await Promise.all([getEvents('?status=upcoming'), getEvents('?status=past')]);
