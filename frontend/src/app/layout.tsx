@@ -10,11 +10,13 @@ const mono = Ubuntu_Sans_Mono({ subsets: ['latin'], variable: '--font-ubuntu-mon
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL || 'http://localhost'),
   title: {
-    default: 'OSSC - OpenSource Students Club, DBIT',
+    default: 'OSSC DBIT - Open Source Students Club, DBIT Bangalore',
     template: '%s - OSSC DBIT',
   },
   description:
-    'OpenSource Students Club at Don Bosco Institute of Technology, Bangalore. DSA, open source projects, Linux and AI. Engineering beyond the classroom.',
+    'OSSC is the OpenSource Students Club at Don Bosco Institute of Technology (DBIT), Bangalore: DSA, open source projects, Linux and AI, run by students.',
+  // Proves to Google Search Console that the club owns the site. Public by design; keep it.
+  verification: { google: 'tsD8JTnVMzboGUl9IAJBpn4DG_5aPHX5kr0oPWioV3M' },
   icons: { icon: '/logo.jpg', apple: '/logo.jpg' },
   openGraph: { type: 'website', siteName: 'OSSC DBIT', images: ['/banner.jpg'] },
 };

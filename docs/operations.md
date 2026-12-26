@@ -76,6 +76,15 @@ The page shows merged pull requests by club members to public repositories owned
 
 Changes appear on the next page load; there is no publish step.
 
+## Search engines and AI assistants
+
+The site writes its own `/sitemap.xml`, `/robots.txt` and `/llms.txt` (a summary for AI assistants), and structured data for the club, the FAQ and events. All of it comes from **Site content** and **Events**, so better content there means better search results:
+
+- **FAQ**: write questions the way students search ("Is there a coding club at DBIT?") and answer in one or two sentences. They appear on the home page.
+- **Events**: always fill in the summary, location and cover image.
+
+Set up once: add `ossc-dbit.org.in` in [Google Search Console](https://search.google.com/search-console) and [Bing Webmaster Tools](https://www.bing.com/webmasters), and submit `https://ossc-dbit.org.in/sitemap.xml` in both. Staging is kept out of search by nginx.
+
 ## Privacy duties
 
 The site stores applicants' personal data. Keep to these:

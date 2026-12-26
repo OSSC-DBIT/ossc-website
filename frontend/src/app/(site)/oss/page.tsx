@@ -1,14 +1,16 @@
 import type { Metadata } from 'next';
+import { pageMeta } from '@/lib/seo';
 import { AlertTriangle, ArrowUpRight, FolderGit2, GitFork, Star, Users } from 'lucide-react';
 import { getContributions, getGithub, getProjects, getSettings } from '@/lib/server-api';
 import { compact, safeHref, timeAgo } from '@/lib/utils';
 import { EmptyState, GithubIcon, PageHero, ProjectCard, RepoStats } from '@/components/site/ui';
 import { ContributionsExplorer } from '@/components/site/ContributionsExplorer';
 
-export const metadata: Metadata = {
-  title: 'Open Source',
-  description: 'Every merged pull request OSSC DBIT members have landed in open-source organizations, plus the club\'s own projects.',
-};
+export const metadata: Metadata = pageMeta({
+  path: '/oss',
+  title: 'Open source projects and contributions',
+  description: 'Pull requests that OSSC members at DBIT Bangalore have merged into open source organizations, plus the club\'s own projects.',
+});
 
 export default async function OssPage() {
   const [projects, github, settings, contributions] = await Promise.all([getProjects(), getGithub(), getSettings(), getContributions()]);
