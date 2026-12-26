@@ -15,6 +15,8 @@ export const metadata: Metadata = {
   },
   description:
     'OSSC is the OpenSource Students Club at Don Bosco Institute of Technology (DBIT), Bangalore: DSA, open source projects, Linux and AI, run by students.',
+  // Proves to Google Search Console that the club owns the site. Public by design; keep it.
+  verification: { google: 'tsD8JTnVMzboGUl9IAJBpn4DG_5aPHX5kr0oPWioV3M' },
   icons: { icon: '/logo.jpg', apple: '/logo.jpg' },
   openGraph: { type: 'website', siteName: 'OSSC DBIT', images: ['/banner.jpg'] },
 };
