@@ -8,7 +8,7 @@ describe('applicant OAuth sign-in', () => {
   });
 
   it('start redirects to Google with state, PKCE and the exact callback URL', async () => {
-    const res = await request(app).get('/api/apply/oauth/google/start');
+    const res = await request(app).get('/api/apply/oauth/google/start?consent=1');
     expect(res.status).toBe(302);
     const url = new URL(res.headers.location);
     expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
@@ -22,7 +22,7 @@ describe('applicant OAuth sign-in', () => {
   });
 
   it('LinkedIn uses OIDC scopes and no PKCE', async () => {
-    const url = new URL((await request(app).get('/api/apply/oauth/linkedin/start')).headers.location);
+    const url = new URL((await request(app).get('/api/apply/oauth/linkedin/start?consent=1')).headers.location);
     expect(url.origin + url.pathname).toBe('https://www.linkedin.com/oauth/v2/authorization');
     expect(url.searchParams.get('scope')).toBe('openid profile email');
     expect(url.searchParams.has('code_challenge')).toBe(false);
@@ -78,7 +78,7 @@ describe('applicant OAuth sign-in', () => {
   it('refuses a state from another browser (login CSRF)', async () => {
     mockProviders();
     const attacker = request.agent(app);
-    const start = await attacker.get('/api/apply/oauth/google/start');
+    const start = await attacker.get('/api/apply/oauth/google/start?consent=1');
     const state = new URL(start.headers.location).searchParams.get('state');
     // Victim's browser has no matching ossc_oauth cookie.
     const res = await request(app).get(`/api/apply/oauth/google/callback?code=good-code&state=${state}`);
@@ -88,7 +88,7 @@ describe('applicant OAuth sign-in', () => {
   it('state is single use', async () => {
     mockProviders();
     const agent = request.agent(app);
-    const start = await agent.get('/api/apply/oauth/google/start');
+    const start = await agent.get('/api/apply/oauth/google/start?consent=1');
     const state = new URL(start.headers.location).searchParams.get('state');
     const cookie = start.headers['set-cookie'][0].split(';')[0];
     const first = await request(app).get(`/api/apply/oauth/google/callback?code=good-code&state=${state}`).set('Cookie', cookie);
@@ -100,7 +100,7 @@ describe('applicant OAuth sign-in', () => {
   it('state issued for one provider cannot be used on another', async () => {
     mockProviders();
     const agent = request.agent(app);
-    const start = await agent.get('/api/apply/oauth/google/start');
+    const start = await agent.get('/api/apply/oauth/google/start?consent=1');
     const state = new URL(start.headers.location).searchParams.get('state');
     const cookie = start.headers['set-cookie'][0].split(';')[0];
     const res = await request(app).get(`/api/apply/oauth/github/callback?code=good-code&state=${state}`).set('Cookie', cookie);

@@ -6,6 +6,8 @@ export interface DriveInfo {
   /** Empty for applications made before drives were named. */
   name: string;
   current: boolean;
+  /** Current, and taking applications now. */
+  open: boolean;
   kind: DriveKind;
   /** What people can apply for in a core team drive. */
   positions: string[];

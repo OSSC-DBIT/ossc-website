@@ -18,6 +18,7 @@ export const FALLBACK_SETTINGS: SiteSettings = {
   email: '',
   links: { github: 'https://github.com/OSSC-DBIT', discord: '', linkedin: '', whatsapp: '', instagram: '', youtube: '' },
   recruitment: { open: false, closesAt: '', closedMessage: '', drive: '', kind: 'members', positions: [] },
+  coreRecruitment: { open: false, closesAt: '', closedMessage: '', drive: '', kind: 'core', positions: [] },
   stats: [],
   domains: [],
   highlights: [],

@@ -38,7 +38,7 @@ export default async function OssPage() {
           )}
         </section>
 
-        <div className="border-t border-line pt-16">
+        <div id="projects" className="scroll-mt-24 border-t border-line pt-16">
           <h2 className="display text-3xl font-semibold sm:text-5xl">Club projects. <span className="text-muted-foreground">Built in public, by students.</span></h2>
           <p className="mt-3 max-w-2xl text-muted-foreground">Git from week two, club projects in a public GitHub org, then upstream work: Hacktoberfest and mentored GSoC proposals.</p>
         </div>
@@ -84,7 +84,7 @@ export default async function OssPage() {
             Club projects
           </h2>
           {projects.length ? (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
               {projects.map((p) => (
                 <ProjectCard key={p._id} project={p} />
               ))}
@@ -100,7 +100,7 @@ export default async function OssPage() {
             <h2 id="repos" className="mb-6 text-2xl font-semibold tracking-tight">
               All repositories
             </h2>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {otherRepos.map((r) => (
                 <a key={r.fullName} href={r.url} target="_blank" rel="noreferrer" className="card card-hover group flex flex-col p-5">
                   <div className="flex items-center justify-between gap-3">
@@ -124,7 +124,7 @@ export default async function OssPage() {
               Club repo contributors
             </h2>
             <p className="mb-6 text-sm text-muted-foreground">Everyone who has landed commits in the club&apos;s own repositories, ranked by commits.</p>
-            <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {github.contributors.slice(0, 60).map((c, i) => (
                 <li key={c.login}>
                   <a href={c.url} target="_blank" rel="noreferrer" className="card card-hover flex items-center gap-3 p-3">

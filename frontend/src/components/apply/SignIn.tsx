@@ -1,4 +1,6 @@
+import { useRef, useState } from 'react';
 import type { OAuthProvider } from '@/lib/types';
+import { cn } from '@/lib/utils';
 import { GithubIcon, LinkedinIcon } from '@/components/site/ui';
 
 function GoogleIcon(props: React.SVGProps<SVGSVGElement>) {
@@ -20,6 +22,7 @@ export const PROVIDERS: Record<OAuthProvider, { label: string; icon: React.Eleme
 
 // Error codes from the backend's OAuth callback (/apply?error=...). Never echo the raw query value.
 export const SIGNIN_ERRORS: Record<string, string> = {
+  consent_required: 'Tick the box to agree to the Terms and Privacy Policy, then sign in.',
   cancelled: 'Sign-in was cancelled. Pick a provider to try again.',
   unverified_email: 'That account has no verified email address. Verify your email with the provider, or use another sign-in option.',
   state_mismatch: 'The sign-in link was opened in a different browser or tab. Start again from this page.',
@@ -34,17 +37,63 @@ export const SIGNIN_ERRORS: Record<string, string> = {
   provider_already_linked: 'You already have an account from that provider connected. Disconnect it first to use a different one.',
 };
 
+/** Applicants tick the Terms and Privacy Policy box first; the server refuses sign-ins without it. */
 export function SignInOptions({ providers, mode }: { providers: OAuthProvider[]; mode?: 'admin' }) {
+  const needsConsent = !mode;
+  const [agreed, setAgreed] = useState(false);
+  const [reminder, setReminder] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
   if (!providers.length) {
     return <p className="text-sm text-muted-foreground">Sign-in is not configured yet. Please check back soon or ask the core team on Discord.</p>;
   }
+  const blocked = needsConsent && !agreed;
   return (
     <div className="flex flex-col gap-3">
+      {needsConsent && (
+        <div className={cn('mb-2 rounded-xl border p-4', reminder && blocked ? 'border-red-500/50' : 'border-line')}>
+          <label className="flex cursor-pointer items-start gap-3 text-sm text-muted-foreground">
+            <input
+              ref={box}
+              type="checkbox"
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+              aria-describedby={reminder && blocked ? 'consent-reminder' : undefined}
+              className="mt-0.5 size-4 shrink-0 accent-[var(--color-brand)]"
+            />
+            <span>
+              I agree to the{' '}
+              <a href="/terms" target="_blank" className="text-brand hover:underline">
+                Terms & Conditions
+              </a>{' '}
+              and the{' '}
+              <a href="/privacy" target="_blank" className="text-brand hover:underline">
+                Privacy Policy
+              </a>
+              .
+            </span>
+          </label>
+          {reminder && blocked && (
+            <p id="consent-reminder" role="alert" className="mt-2 text-sm text-red-300">
+              Tick this box to continue.
+            </p>
+          )}
+        </div>
+      )}
       {providers.map((p) => {
         const { label, icon: Icon } = PROVIDERS[p];
         return (
           // A real navigation (not fetch): the browser follows the redirect to the provider.
-          <a key={p} href={`/api/apply/oauth/${p}/start${mode ? `?mode=${mode}` : ''}`} className="btn-ghost w-full justify-start gap-3 px-4 py-3 text-base">
+          <a
+            key={p}
+            href={`/api/apply/oauth/${p}/start?${mode ? `mode=${mode}` : 'consent=1'}`}
+            onClick={(e) => {
+              if (!blocked) return;
+              e.preventDefault();
+              setReminder(true);
+              box.current?.focus();
+            }}
+            className={cn('btn-ghost w-full justify-start gap-3 px-4 py-3 text-base', blocked && 'opacity-60')}
+          >
             <Icon className="size-5" />
             <span className="flex-1 text-left">Continue with {label}</span>
           </a>

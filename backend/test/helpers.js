@@ -57,7 +57,7 @@ export function mockProviders(user = {}) {
 }
 
 /** Runs the full redirect dance on an agent. Returns the callback response. */
-export async function oauthSignIn(agent, provider = 'google', code = 'good-code', query = '') {
+export async function oauthSignIn(agent, provider = 'google', code = 'good-code', query = '?consent=1') {
   const start = await agent.get(`/api/apply/oauth/${provider}/start${query}`);
   if (start.status !== 302) return start;
   const state = new URL(start.headers.location).searchParams.get('state');

@@ -36,6 +36,16 @@ export const DEFAULT_SETTINGS = {
     kind: 'members',
     positions: [],
   },
+  // The core team drive. It can be open at the same time as the members drive; an empty name
+  // means there is none.
+  coreRecruitment: {
+    open: false,
+    closesAt: '',
+    closedMessage: 'Core team applications are closed right now.',
+    drive: '',
+    kind: 'core',
+    positions: [],
+  },
   stats: [
     { value: '5', label: 'Tracks' },
     { value: '10', label: 'Core-team mentors' },
@@ -129,6 +139,20 @@ const settingsSchema = new mongoose.Schema(
 
 export const Settings = mongoose.models.Settings || mongoose.model('Settings', settingsSchema);
 
+/** One drive of each kind. Older databases had a single drive, which could be either kind. */
+function recruitmentSlots(defaults, data) {
+  let members = data.recruitment || {};
+  let core = data.coreRecruitment || {};
+  if (members.kind === 'core' && !core.drive) {
+    core = members;
+    members = {};
+  }
+  return {
+    recruitment: { ...defaults.recruitment, ...members, kind: 'members', positions: [] },
+    coreRecruitment: { ...defaults.coreRecruitment, ...core, kind: 'core' },
+  };
+}
+
 export async function getSiteSettings() {
   const doc = await Settings.findOne({ key: 'site' }).lean();
   const defaults = structuredClone(DEFAULT_SETTINGS);
@@ -138,6 +162,6 @@ export async function getSiteSettings() {
     ...defaults,
     ...data,
     links: { ...defaults.links, ...(data.links || {}) },
-    recruitment: { ...defaults.recruitment, ...(data.recruitment || {}) },
+    ...recruitmentSlots(defaults, data),
   };
 }

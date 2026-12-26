@@ -151,18 +151,18 @@ export function maskEmail(email) {
 }
 
 /**
- * Splits someone's applications into the one for `drive` and earlier ones, and tells whether a
+ * Someone's application in `drive` (null: no such drive), and whether a
  * decision stops them from submitting now. Being selected in any drive does; a test invitation, a rejection, or a
  * decided application that was withdrawn, only counts for the drive it was made in. Core team
  * drives are open to people who are already in the club, so there only the same drive counts.
  */
-export function applicantStanding(applications, lastDecision, drive = '', kind = 'members') {
+export function applicantStanding(applications, withdrawn, drive = '', kind = 'members') {
   const current = applications.find((a) => (a.drive || '') === drive) ?? null;
   let locked = null;
   if ((kind === 'core' ? [current] : applications).some((a) => a?.status === 'accepted')) locked = 'accepted';
   else if (['shortlisted', 'rejected'].includes(current?.status)) locked = current.status;
-  else if (!current && lastDecision && (lastDecision.drive || '') === drive) locked = lastDecision.status;
-  return { current, past: applications.filter((a) => a !== current), locked };
+  else if (!current) locked = withdrawn.find((d) => (d.drive || '') === drive)?.status ?? null;
+  return { current, locked };
 }
 
 /** An application as its applicant may see it: no reviewer names, notes or delivery errors. */

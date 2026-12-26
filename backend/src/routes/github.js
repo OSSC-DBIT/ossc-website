@@ -11,7 +11,7 @@ import { windowState } from '../lib/application.js';
 import { mailConfigured, mailProviders } from '../lib/mailer.js';
 import { redisClient } from '../lib/kv.js';
 import { enabledProviders } from '../services/oauth.js';
-import { currentDrive } from '../services/drives.js';
+import { currentDrives, currentSlots } from '../services/drives.js';
 import { captchaDifficulty } from '../services/captcha.js';
 import { clearGithubCache, getOrgOverview, getRateLimit } from '../services/github.js';
 
@@ -40,7 +40,7 @@ export const dashboardRouter = Router();
 
 dashboardRouter.get('/', requireAuth, async (_req, res) => {
   const now = new Date();
-  const drive = await currentDrive();
+  const drive = { $in: await currentDrives() };
   const [events, upcoming, members, projects, admins, nextEvents, applications, pendingApplications, recentApplications] =
     await Promise.all([
       Event.countDocuments(),
@@ -72,7 +72,7 @@ dashboardRouter.get('/', requireAuth, async (_req, res) => {
     counts: { events, upcoming, members, projects, admins, applications, pendingApplications },
     nextEvents,
     recentApplications,
-    recruitment: windowState(settings.recruitment),
+    recruitment: currentSlots(settings).map((s) => ({ kind: s.kind, ...windowState(s) })),
     mail: { configured: mailConfigured(), providers: mailProviders() },
     oauth: { providers: enabledProviders() },
     captcha: { configured: true, difficulty: captchaDifficulty() },

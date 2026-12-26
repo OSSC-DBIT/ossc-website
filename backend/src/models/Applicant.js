@@ -31,6 +31,10 @@ const applicantSchema = new mongoose.Schema(
     loginCount: { type: Number, default: 0 },
     // Set when someone withdraws an application that was already decided. The application itself is
     // deleted; this only stops a new one in the same drive.
+    // Older records have one in lastDecision; newer ones are listed in withdrawn, one per drive.
+    withdrawn: { type: [{ _id: false, status: String, drive: String, at: Date }], default: [] },
+    // Terms and Privacy Policy accepted at the latest sign-in.
+    consent: { type: new mongoose.Schema({ acceptedAt: Date, version: String }, { _id: false }), default: undefined },
     lastDecision: { type: new mongoose.Schema({ status: String, drive: String, at: Date }, { _id: false }), default: undefined },
   },
   { timestamps: true },

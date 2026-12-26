@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CalendarDays, CheckCircle2, ClipboardList, FolderGit2, Loader2, RefreshCw, Star, Users } from 'lucide-react';
 import { api } from '@/lib/api';
+import type { DriveKind } from '@/lib/types';
 import type { ApplicationStatus, EventItem } from '@/lib/types';
 import { cn, formatDateTime, timeAgo } from '@/lib/utils';
 import { PageTitle, useAdmin } from '@/components/admin/AdminShell';
@@ -13,7 +14,7 @@ interface Dashboard {
   counts: { events: number; upcoming: number; members: number; projects: number; admins: number; applications: number; pendingApplications: number };
   nextEvents: EventItem[];
   recentApplications: { _id: string; fullName: string; year: string; course: string; status: ApplicationStatus; createdAt: string }[];
-  recruitment: { open: boolean; closesAt: string | null; message: string };
+  recruitment: { kind: DriveKind; open: boolean; closesAt: string | null; message: string }[];
   mail: { configured: boolean; providers?: string[] };
   oauth: { providers: ('google' | 'github' | 'linkedin')[] };
   captcha: { configured: boolean; difficulty: number };
@@ -70,8 +71,13 @@ export default function DashboardPage() {
     { href: '/admin/projects', label: 'Projects', value: data.counts.projects, sub: 'curated on OSS page', icon: FolderGit2 },
   ];
 
-  const health = [
-    { label: 'Recruitment', ok: data.recruitment.open, text: data.recruitment.open ? (data.recruitment.closesAt ? `Open until ${formatDateTime(data.recruitment.closesAt)}` : 'Open, no deadline') : 'Closed', neutral: !data.recruitment.open },
+  const health: { label: string; ok: boolean; text: string; neutral?: boolean }[] = [
+    ...data.recruitment.map((r) => ({
+      label: r.kind === 'core' ? 'Core team drive' : 'Recruitment',
+      ok: r.open,
+      text: r.open ? (r.closesAt ? `Open until ${formatDateTime(r.closesAt)}` : 'Open, no deadline') : 'Closed',
+      neutral: !r.open,
+    })),
     {
       label: 'Applicant sign-in',
       ok: data.oauth.providers.length > 0,

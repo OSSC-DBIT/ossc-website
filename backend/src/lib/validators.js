@@ -103,6 +103,21 @@ export const projectInput = z.object({
   published: z.boolean().default(true),
 });
 
+const recruitment = z.object({
+  open: z.boolean(),
+  // ISO date-time or empty for "no deadline".
+  closesAt: z
+    .string()
+    .trim()
+    .max(40)
+    .refine((v) => v === '' || !Number.isNaN(new Date(v).getTime()), { message: 'Invalid date' }),
+  closedMessage: text(400),
+  // Name of the current drive. A decision locks an applicant only within its own drive.
+  drive: text(60).default(''),
+  kind: z.enum(['members', 'core']).default('members'),
+  positions: z.array(text(60)).max(20).default([]),
+});
+
 export const settingsInput = z.object({
   name: text(120).min(1),
   shortName: text(20).min(1),
@@ -125,20 +140,9 @@ export const settingsInput = z.object({
     instagram: httpUrl,
     youtube: httpUrl,
   }),
-  recruitment: z.object({
-    open: z.boolean(),
-    // ISO date-time or empty for "no deadline".
-    closesAt: z
-      .string()
-      .trim()
-      .max(40)
-      .refine((v) => v === '' || !Number.isNaN(new Date(v).getTime()), { message: 'Invalid date' }),
-    closedMessage: text(400),
-    // Name of the current drive. A decision locks an applicant only within its own drive.
-    drive: text(60).default(''),
-    kind: z.enum(['members', 'core']).default('members'),
-    positions: z.array(text(60)).max(20).default([]),
-  }),
+  recruitment,
+  // Missing when the page was open since before core drives had their own window.
+  coreRecruitment: recruitment.optional(),
   stats: z.array(z.object({ value: text(20).min(1), label: text(60).min(1) })).max(8),
   domains: z
     .array(z.object({ title: text(100).min(1), description: text(800), tags }))
