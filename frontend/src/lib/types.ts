@@ -22,7 +22,7 @@ export interface SiteSettings {
   hours: string;
   email: string;
   links: Links;
-  recruitment: { open: boolean; closesAt: string; closedMessage: string };
+  recruitment: { open: boolean; closesAt: string; closedMessage: string; drive: string; kind: DriveKind; positions: string[] };
   stats: { value: string; label: string }[];
   domains: { title: string; description: string; tags: string[] }[];
   highlights: { title: string; description: string }[];
@@ -154,7 +154,11 @@ export interface GithubOverview {
   authenticated: boolean;
 }
 
-export type ApplicationStatus = 'pending' | 'under_review' | 'accepted' | 'rejected';
+/** 'members': joining the club. 'core': applying for the core team. */
+export type DriveKind = 'members' | 'core';
+
+/** 'shortlisted' is shown as "Accepted" (may write the test), 'accepted' as "Selected" (in the club). */
+export type ApplicationStatus = 'pending' | 'under_review' | 'shortlisted' | 'accepted' | 'rejected';
 
 export interface Application {
   _id: string;
@@ -175,6 +179,20 @@ export interface Application {
   status: ApplicationStatus;
   decidedAt?: string;
   decidedBy?: string;
+  drive?: string;
+  kind?: DriveKind;
+  /** Core team drives only. */
+  position?: string;
+  experience?: string;
+  /** Admin list only. */
+  blocked?: boolean;
+  /** Admin responses only. */
+  history?: { status: ApplicationStatus; reason?: string; testDate?: string; testTime?: string; testVenue?: string; by: string; at: string }[];
+  notification?: { status: 'sending' | 'sent' | 'failed' | 'not_configured' | 'skipped'; error?: string; at: string };
+  /** Applicant responses only: whether the decision email went out. */
+  emailed?: boolean;
+  /** Applicant responses only: the screening test they are invited to. */
+  test?: { date: string; time: string; venue: string };
   createdAt: string;
   updatedAt: string;
 }
@@ -196,12 +214,32 @@ export interface ApplicantSession {
   name: string;
   identities: LinkedIdentity[];
   application: Application | null;
+  /** Set when a decision blocks submitting in the current drive. */
+  locked: 'shortlisted' | 'accepted' | 'rejected' | null;
+  /** Applications in earlier drives. */
+  past: { _id: string; drive: string; status: ApplicationStatus; createdAt: string }[];
+  /** An admin has blocked this person from applying. */
+  blocked: boolean;
+}
+
+export interface BlockEntry {
+  _id: string;
+  name: string;
+  reason: string;
+  emails: string[];
+  usns: string[];
+  phones: string[];
+  githubLogins: string[];
+  by: string;
+  createdAt: string;
 }
 
 export interface ApplyOptions {
   window: { open: boolean; closesAt: string | null; message: string };
   providers: OAuthProvider[];
   profileProviders: OAuthProvider[];
+  kind: DriveKind;
+  positions: string[];
   policyVersion: string;
   years: string[];
   courses: string[];
@@ -214,10 +252,20 @@ export interface ApplyOptions {
   discord: string;
 }
 
+export interface AuditEntry {
+  _id: string;
+  at: string;
+  adminEmail: string;
+  method: string;
+  path: string;
+}
+
 export interface Admin {
   _id: string;
   name: string;
   email: string;
+  passwordless?: boolean;
+  identities: { provider: OAuthProvider; email?: string; login?: string }[];
   lastLoginAt?: string;
   createdAt: string;
 }

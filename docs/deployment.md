@@ -235,6 +235,20 @@ docker ps -a --filter label=com.docker.compose.project=ossc-website-prod
 docker logs --since 30m ossc-website-prod-backend-1
 ```
 
+### Change the secrets
+
+Staging and production must have different secrets. On the server, for each environment:
+
+```sh
+sudo bash deploy/rotate-secrets.sh staging      # or production
+```
+
+This writes a new `JWT_SECRET`, admin password and (if used) database UI logins to `ossc-website.env`, and removes the ngrok settings. Everyone is signed out. It prints no values, and lists the keys you have to replace yourself: OAuth, GitHub and email. Edit those in `ossc-website.env`, then redeploy.
+
+Create separate OAuth apps for staging and production, each with its own callback URL. Never commit an env file or paste one into a chat or an issue.
+
+ngrok is not used on the server. `docker-compose.ngrok.yml` only runs when someone names it, for demos from their own computer.
+
 ### Rules for changing the workflows
 
 - The self-hosted runner can control the whole server. Never use it for `pull_request`, and never use `pull_request_target`.

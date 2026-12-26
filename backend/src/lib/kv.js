@@ -47,6 +47,10 @@ function memGet(key) {
   return entry;
 }
 
+// Compare and act in one step, so a holder whose lock expired cannot touch the next holder's.
+const RENEW_LOCK = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('expire', KEYS[1], ARGV[2]) else return 0 end";
+const RELEASE_LOCK = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+
 export const kv = {
   async get(key) {
     if (client) return client.get(key);
@@ -70,6 +74,28 @@ export const kv = {
     const value = memGet(key)?.value ?? null;
     memory.delete(key);
     return value;
+  },
+
+  /** Take a lock: true when acquired. `token` identifies the holder. */
+  async lock(key, token, ttlSeconds) {
+    if (client) return (await client.set(key, token, { NX: true, EX: ttlSeconds })) === 'OK';
+    if (memGet(key)) return false;
+    await this.set(key, token, ttlSeconds);
+    return true;
+  },
+
+  /** Extend a lock, only while `token` still holds it. */
+  async renewLock(key, token, ttlSeconds) {
+    if (client) return (await client.eval(RENEW_LOCK, { keys: [key], arguments: [token, String(ttlSeconds)] })) === 1;
+    if (memGet(key)?.value !== token) return false;
+    await this.set(key, token, ttlSeconds);
+    return true;
+  },
+
+  /** Release a lock, only if `token` still holds it. */
+  async unlock(key, token) {
+    if (client) return (await client.eval(RELEASE_LOCK, { keys: [key], arguments: [token] })) === 1;
+    return memGet(key)?.value === token ? memory.delete(key) : false;
   },
 
   /** Increment a counter; the TTL is applied when the counter is created. */

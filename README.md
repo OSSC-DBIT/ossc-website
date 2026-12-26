@@ -53,7 +53,7 @@ Open http://localhost and sign in at http://localhost/admin.
 
 | Part | Technology |
 | --- | --- |
-| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn/ui, React Bits, Motion, GSAP |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn/ui, React Bits, Motion |
 | Backend | Node.js 24, Express 5, Mongoose 9, zod 4, Nodemailer, Resend API |
 | Data | MongoDB 8, Redis 8 |
 | Edge | nginx 1.29 |

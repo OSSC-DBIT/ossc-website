@@ -11,6 +11,7 @@ import { windowState } from '../lib/application.js';
 import { mailConfigured, mailProviders } from '../lib/mailer.js';
 import { redisClient } from '../lib/kv.js';
 import { enabledProviders } from '../services/oauth.js';
+import { currentDrive } from '../services/drives.js';
 import { captchaDifficulty } from '../services/captcha.js';
 import { clearGithubCache, getOrgOverview, getRateLimit } from '../services/github.js';
 
@@ -39,6 +40,7 @@ export const dashboardRouter = Router();
 
 dashboardRouter.get('/', requireAuth, async (_req, res) => {
   const now = new Date();
+  const drive = await currentDrive();
   const [events, upcoming, members, projects, admins, nextEvents, applications, pendingApplications, recentApplications] =
     await Promise.all([
       Event.countDocuments(),
@@ -47,8 +49,8 @@ dashboardRouter.get('/', requireAuth, async (_req, res) => {
       Project.countDocuments(),
       Admin.countDocuments(),
       Event.find({ date: { $gte: now } }).sort({ date: 1 }).limit(5).lean(),
-      Application.countDocuments(),
-      Application.countDocuments({ status: { $in: ['pending', 'under_review'] } }),
+      Application.countDocuments({ drive }),
+      Application.countDocuments({ drive, status: { $in: ['pending', 'under_review'] } }),
       Application.find({}, { fullName: 1, year: 1, course: 1, status: 1, createdAt: 1 }).sort({ createdAt: -1 }).limit(5).lean(),
     ]);
 

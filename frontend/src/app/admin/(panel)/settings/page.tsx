@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { ArrowDown, ArrowUp, Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import { ApiError, api } from '@/lib/api';
 import type { SiteSettings } from '@/lib/types';
@@ -160,6 +161,13 @@ export default function SettingsAdmin() {
               )}
             </div>
           </Field>
+          <div>
+            <p className="label">Current drive</p>
+            <p className="text-sm">{s.recruitment.drive || 'Unnamed drive'} ({s.recruitment.kind === 'core' ? 'core team' : 'new members'})</p>
+            <Link href="/admin/drives" className="mt-1.5 inline-block text-xs text-brand hover:underline">
+              Start a new drive or rename this one
+            </Link>
+          </div>
           <Field label="Message when closed" htmlFor="closedMsg" className="sm:col-span-2">
             <textarea id="closedMsg" rows={2} className="input" value={s.recruitment.closedMessage} onChange={(e) => update({ recruitment: { ...s.recruitment, closedMessage: e.target.value } })} />
           </Field>

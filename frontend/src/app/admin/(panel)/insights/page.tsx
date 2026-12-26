@@ -6,6 +6,7 @@ import { Download, Filter, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { PageTitle } from '@/components/admin/AdminShell';
 import { BarList, CHART_COLORS, ChartCard, Columns, Donut, StackedBars } from '@/components/charts';
+import { driveLabel, driveParam, useDrives } from '@/lib/drives';
 import { PROFILE_OPTIONS } from '@/lib/filters';
 
 interface Stats {
@@ -24,7 +25,8 @@ interface Stats {
 const STATUS = [
   { key: 'pending', label: 'Pending', color: '#a1a1aa' },
   { key: 'under_review', label: 'Under review', color: '#fb923c' },
-  { key: 'accepted', label: 'Accepted', color: '#4ade80' },
+  { key: 'shortlisted', label: 'Accepted (test)', color: '#60a5fa' },
+  { key: 'accepted', label: 'Selected', color: '#4ade80' },
   { key: 'rejected', label: 'Rejected', color: '#f87171' },
 ];
 const YEARS = ['1st', '2nd', '3rd', '4th'];
@@ -32,17 +34,31 @@ const BRANCHES = ['CSE', 'AI ML', 'AI DS', 'ISE', 'ECE', 'EEE', 'IOT', 'MECHANIC
 
 
 
+const EMPTY = { drive: '', year: '', branch: '', status: '', entry: '', profiles: '', from: '', to: '' };
+
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : '0%');
 
 export default function InsightsPage() {
-  const [f, setF] = useState({ year: '', branch: '', status: '', entry: '', profiles: '', from: '', to: '' });
+  const [f, setF] = useState(EMPTY);
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState('');
+  const [ready, setReady] = useState(false);
+  const drives = useDrives();
+
+  // Start on the drive in the URL (links from Drives), else the current one.
+  useEffect(() => {
+    if (!drives) return;
+    const current = drives.find((d) => d.current);
+    const drive = new URLSearchParams(window.location.search).get('drive') ?? (current ? driveParam(current.name) : '');
+    setF((p) => ({ ...p, drive }));
+    setReady(true);
+  }, [drives]);
   const query = useMemo(() => new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString(), [f]);
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
-  const active = Object.values(f).some(Boolean);
+  const active = Object.entries(f).some(([k, v]) => k !== 'drive' && v);
 
   useEffect(() => {
+    if (!ready) return;
     let cancelled = false;
     api<Stats>(`/applications/stats?${query}`)
       .then((s) => !cancelled && (setStats(s), setError('')))
@@ -50,7 +66,7 @@ export default function InsightsPage() {
     return () => {
       cancelled = true;
     };
-  }, [query]);
+  }, [query, ready]);
 
   const s = stats;
   return (
@@ -66,6 +82,7 @@ export default function InsightsPage() {
 
       <div className="card mb-6 flex flex-wrap items-end gap-3 p-4">
         <Filter className="mb-2.5 size-4 text-faint" aria-hidden="true" />
+        <Select label="Drive" value={f.drive} onChange={(v) => set('drive', v)} options={[{ value: '', label: 'All drives' }, ...(drives ?? []).map((d) => ({ value: driveParam(d.name), label: `${driveLabel(d.name)}${d.current ? ' (current)' : ''}` }))]} />
         <Select label="Year" value={f.year} onChange={(v) => set('year', v)} options={[{ value: '', label: 'All years' }, ...YEARS.map((y) => ({ value: y, label: `${y} year` }))]} />
         <Select label="Branch" value={f.branch} onChange={(v) => set('branch', v)} options={[{ value: '', label: 'All branches' }, ...BRANCHES.map((b) => ({ value: b, label: b }))]} />
         <Select label="Status" value={f.status} onChange={(v) => set('status', v)} options={[{ value: '', label: 'Any status' }, ...STATUS.map((x) => ({ value: x.key, label: x.label }))]} />
@@ -80,7 +97,7 @@ export default function InsightsPage() {
           <input type="date" className="input mt-1 py-2" value={f.to} onChange={(e) => set('to', e.target.value)} />
         </label>
         {active && (
-          <button className="btn-ghost mb-0.5 px-3 py-2 text-xs" onClick={() => setF({ year: '', branch: '', status: '', entry: '', profiles: '', from: '', to: '' })}>
+          <button className="btn-ghost mb-0.5 px-3 py-2 text-xs" onClick={() => setF({ ...EMPTY, drive: f.drive })}>
             <X className="size-3.5" aria-hidden="true" /> Clear
           </button>
         )}
@@ -98,7 +115,7 @@ export default function InsightsPage() {
             <Kpi label="GitHub connected" value={s.profiles.github} sub={pct(s.profiles.github, s.total)} />
             <Kpi label="LinkedIn connected" value={s.profiles.linkedin} sub={pct(s.profiles.linkedin, s.total)} />
             <Kpi label="Both connected" value={s.profiles.both} sub={pct(s.profiles.both, s.total)} />
-            <Kpi label="Accepted" value={s.byStatus.accepted || 0} sub={pct(s.byStatus.accepted || 0, s.total)} />
+            <Kpi label="Selected" value={s.byStatus.accepted || 0} sub={pct(s.byStatus.accepted || 0, s.total)} />
           </div>
 
           <ChartCard title="Applications per day" subtitle="Last 60 days (IST)">
@@ -119,7 +136,7 @@ export default function InsightsPage() {
               />
               <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4 text-xs">
                 {PROFILE_OPTIONS.slice(1).map((o) => (
-                  <Link key={o.value} href={`/admin/applications?profiles=${o.value}`} className="chip hover:text-ink">
+                  <Link key={o.value} href={`/admin/applications?${new URLSearchParams({ ...(f.drive ? { drive: f.drive } : {}), profiles: o.value })}`} className="chip hover:text-ink">
                     View: {o.label}
                   </Link>
                 ))}

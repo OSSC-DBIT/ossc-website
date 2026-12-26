@@ -7,8 +7,12 @@ export const YEARS = ['1st', '2nd', '3rd', '4th'];
 export const COURSES = ['CSE', 'AI ML', 'AI DS', 'ISE', 'ECE', 'EEE', 'IOT', 'MECHANICAL', 'CIVIL'];
 export const OTHER_COURSE = 'Others';
 export const EXTRA_LABELS = ['LeetCode', 'HackerRank', 'Codeforces', 'TryHackMe', 'Portfolio', 'Other'];
-export const STATUSES = ['pending', 'under_review', 'accepted', 'rejected'];
-export const DECIDED_STATUSES = ['accepted', 'rejected'];
+// 'shortlisted' is shown as "Accepted": invited to the screening test. 'accepted' is shown as
+// "Selected": in the club. The stored names stay, so older records keep their meaning.
+export const STATUSES = ['pending', 'under_review', 'shortlisted', 'accepted', 'rejected'];
+// Statuses the applicant is emailed about; the application can no longer be edited.
+export const DECIDED_STATUSES = ['shortlisted', 'accepted', 'rejected'];
+export const STATUS_LABELS = { pending: 'Pending', under_review: 'Under review', shortlisted: 'Accepted', accepted: 'Selected', rejected: 'Rejected' };
 export const NO_LANGUAGE = 'NA (none yet)';
 export const MAX_LANGUAGES = 12;
 export const PROGRAMMING_LANGUAGES = [
@@ -57,7 +61,7 @@ function fail(field, message) {
 }
 
 /** Validates and normalises an application submission. Throws HttpError(400). */
-export function validateApplication(data, now = new Date()) {
+export function validateApplication(data, now = new Date(), { kind = 'members', positions = [] } = {}) {
   const body = data && typeof data === 'object' ? data : {};
   const str = (v) => String(v ?? '').trim();
 
@@ -101,6 +105,16 @@ export function validateApplication(data, now = new Date()) {
   const about = str(body.about);
   if (about.length < 20 || about.length > 1000) fail('about', 'Statement of intent must be 20-1000 characters.');
 
+  // Core team drives ask for a position and what the person has done.
+  let position = '';
+  let experience = '';
+  if (kind === 'core') {
+    position = str(body.position);
+    if (!positions.includes(position)) fail('position', 'Select a position.');
+    experience = str(body.experience);
+    if (experience.length < 20 || experience.length > 1000) fail('experience', 'Tell us what you have done in 20-1000 characters.');
+  }
+
   const extraInput = Array.isArray(body.extraLinks) ? body.extraLinks : [];
   if (extraInput.length > 3) fail('extraLinks', 'At most 3 extra links.');
   const extraLinks = [];
@@ -123,6 +137,8 @@ export function validateApplication(data, now = new Date()) {
     languages,
     extraLinks,
     about,
+    position,
+    experience,
   };
 }
 
@@ -132,6 +148,31 @@ export function maskEmail(email) {
   if (!local || !domain) return 'another account';
   const head = local.slice(0, Math.min(2, local.length));
   return `${head}${'*'.repeat(Math.max(3, local.length - head.length))}@${domain}`;
+}
+
+/**
+ * Splits someone's applications into the one for `drive` and earlier ones, and tells whether a
+ * decision stops them from submitting now. Being selected in any drive does; a test invitation, a rejection, or a
+ * decided application that was withdrawn, only counts for the drive it was made in. Core team
+ * drives are open to people who are already in the club, so there only the same drive counts.
+ */
+export function applicantStanding(applications, lastDecision, drive = '', kind = 'members') {
+  const current = applications.find((a) => (a.drive || '') === drive) ?? null;
+  let locked = null;
+  if ((kind === 'core' ? [current] : applications).some((a) => a?.status === 'accepted')) locked = 'accepted';
+  else if (['shortlisted', 'rejected'].includes(current?.status)) locked = current.status;
+  else if (!current && lastDecision && (lastDecision.drive || '') === drive) locked = lastDecision.status;
+  return { current, past: applications.filter((a) => a !== current), locked };
+}
+
+/** An application as its applicant may see it: no reviewer names, notes or delivery errors. */
+export function toApplicantView(app) {
+  if (!app) return null;
+  const { history, notification, decidedBy: _d, ...rest } = typeof app.toObject === 'function' ? app.toObject() : app;
+  const last = history?.at(-1);
+  // The test details from the invitation, so they are not only in the email.
+  const test = rest.status === 'shortlisted' ? { date: last?.testDate || '', time: last?.testTime || '', venue: last?.testVenue || '' } : undefined;
+  return { ...rest, test, emailed: notification?.status === 'sent' };
 }
 
 /** Recruitment window from site settings. */
@@ -151,7 +192,7 @@ export function windowState(recruitment, now = new Date()) {
 export const EXPORT_COLUMNS = [
   'Full Name', 'USN / Reg No', 'Year', 'Entry', 'Section', 'Branch', 'Email', 'Phone',
   'GitHub (verified)', 'LinkedIn (verified account)', 'Extra Profiles', 'Languages', 'Statement', 'Status',
-  'Consent (ISO)', 'Submitted (ISO)',
+  'Consent (ISO)', 'Submitted (ISO)', 'Drive', 'Position', 'Experience',
 ];
 
 export function toExportRow(app) {
@@ -160,9 +201,9 @@ export function toExportRow(app) {
     app.fullName, app.usn, app.year, app.entryType, app.section, app.course, app.email, app.phone,
     app.github?.url || '', linkedin,
     (app.extraLinks || []).map((l) => `${l.label}: ${l.url}`).join(' | '),
-    (app.languages || []).join('; '), app.about, app.status,
+    (app.languages || []).join('; '), app.about, STATUS_LABELS[app.status] ?? app.status,
     app.consent?.acceptedAt ? new Date(app.consent.acceptedAt).toISOString() : '',
-    new Date(app.createdAt).toISOString(),
+    new Date(app.createdAt).toISOString(), app.drive || '', app.position || '', app.experience || '',
   ];
 }
 

@@ -3,6 +3,9 @@ import mongoose from 'mongoose';
 import { requireAuth } from '../middleware/auth.js';
 import { Applicant } from '../models/Applicant.js';
 import { Application } from '../models/Application.js';
+import { Block } from '../models/Block.js';
+import { Mail } from '../models/Mail.js';
+import { identifiers, matchBlock } from '../services/blocks.js';
 import { HttpError, escapeRegex } from '../lib/util.js';
 import { toCsv } from '../lib/application.js';
 
@@ -22,22 +25,27 @@ async function listApplicants(q) {
   }
   const pipeline = [
     { $match: match },
-    { $lookup: { from: 'applications', localField: '_id', foreignField: 'applicant', as: 'app', pipeline: [{ $project: { status: 1, fullName: 1, createdAt: 1 } }] } },
-    { $addFields: { application: { $first: '$app' } } },
-    { $project: { app: 0 } },
+    { $lookup: { from: 'applications', localField: '_id', foreignField: 'applicant', as: 'app', pipeline: [{ $sort: { createdAt: -1 } }] } },
+    // `application` is the latest one; `app` keeps all of them for the block check.
+    { $addFields: { application: { $first: '$app' }, applicationCount: { $size: '$app' } } },
   ];
   if (q.applied === 'yes') pipeline.push({ $match: { application: { $ne: null } } });
   if (q.applied === 'no') pipeline.push({ $match: { application: null } });
   pipeline.push({ $sort: q.sort === 'oldest' ? { createdAt: 1 } : q.sort === 'logins' ? { loginCount: -1 } : { lastLoginAt: -1, createdAt: -1 } });
   pipeline.push({ $limit: Math.min(Math.max(Number(q.limit) || 1000, 1), 5000) });
-  return Applicant.aggregate(pipeline);
+  const [rows, blocks] = await Promise.all([Applicant.aggregate(pipeline), Block.find().lean()]);
+  return rows.map(({ app, application: a, ...row }) => ({
+    ...row,
+    ...(a ? { application: { _id: a._id, status: a.status, fullName: a.fullName, drive: a.drive || '', createdAt: a.createdAt } } : {}),
+    blocked: Boolean(matchBlock(blocks, identifiers(row, app))),
+  }));
 }
 
 applicantsRouter.get('/', async (req, res) => {
   const [items, total, applied, byProvider] = await Promise.all([
     listApplicants(req.query),
     Applicant.countDocuments(),
-    Application.countDocuments(),
+    Application.distinct('applicant').then((ids) => ids.length),
     Applicant.aggregate([{ $unwind: '$identities' }, { $group: { _id: '$identities.provider', n: { $sum: 1 } } }]),
   ]);
   res.json({
@@ -79,6 +87,8 @@ applicantsRouter.delete('/:id', async (req, res) => {
   const applicant = await Applicant.findByIdAndDelete(req.params.id);
   if (!applicant) throw new HttpError(404, 'Not found');
   const { deletedCount } = await Application.deleteMany({ applicant: applicant._id });
+  // Also from messages sent or waiting to be sent.
+  await Mail.updateMany({}, { $pull: { recipients: { email: { $in: [applicant.primaryEmail, ...applicant.emails] } } } });
   res.json({ deleted: { applicant: 1, applications: deletedCount } });
 });
 

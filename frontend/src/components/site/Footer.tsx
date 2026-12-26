@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import type { SiteSettings } from '@/lib/types';
-import { safeHref } from '@/lib/utils';
+import { BLOG_URL, safeHref } from '@/lib/utils';
 
 export function Footer({ settings }: { settings: SiteSettings }) {
   const socials = (
@@ -51,6 +51,11 @@ export function Footer({ settings }: { settings: SiteSettings }) {
                 </Link>
               </li>
             ))}
+            <li>
+              <a href={BLOG_URL} target="_blank" rel="noreferrer" className="transition-colors hover:text-foreground">
+                Blogs
+              </a>
+            </li>
           </ul>
         </div>
 
