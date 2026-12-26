@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { config } from '../config.js';
 import { Admin } from '../models/Admin.js';
 import { Applicant } from '../models/Applicant.js';
+import { AuditLog } from '../models/AuditLog.js';
 import { HttpError } from '../lib/util.js';
 
 export const COOKIE_NAME = 'ossc_session';
@@ -10,7 +11,7 @@ export const APPLICANT_COOKIE = 'ossc_applicant';
 
 // `typ` keeps the two token kinds apart: an applicant token never authenticates an admin.
 export function signToken(admin) {
-  return jwt.sign({ sub: String(admin._id), typ: 'admin' }, config.jwtSecret, {
+  return jwt.sign({ sub: String(admin._id), typ: 'admin', sv: admin.sessionVersion || 0 }, config.jwtSecret, {
     expiresIn: config.jwtTtl,
     algorithm: 'HS256',
   });
@@ -55,7 +56,10 @@ function verify(token, typ) {
 async function resolveAdmin(req) {
   const payload = verify(req.cookies?.[COOKIE_NAME], 'admin');
   if (!payload) return null;
-  return Admin.findById(payload.sub).catch(() => null);
+  const admin = await Admin.findById(payload.sub).catch(() => null);
+  // A password change bumps sessionVersion, which signs out every older session.
+  if (!admin || (payload.sv ?? 0) !== (admin.sessionVersion || 0)) return null;
+  return admin;
 }
 
 /** Sets req.admin when a valid session exists, never rejects. */
@@ -64,9 +68,25 @@ export async function optionalAuth(req, _res, next) {
   next();
 }
 
-export async function requireAuth(req, _res, next) {
+/** Records successful admin writes and data exports. Bodies and query strings are left out. */
+function audit(req, res) {
+  const path = req.originalUrl.split('?')[0];
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !path.endsWith('/export')) return;
+  // These only calculate something for the compose page.
+  if (path === '/api/mail/audience' || path === '/api/mail/preview') return;
+  const { _id: adminId, email: adminEmail } = req.admin;
+  res.on('finish', () => {
+    if (res.statusCode >= 400) return;
+    AuditLog.create({ adminId, adminEmail, method: req.method, path }).catch((err) => {
+      if (!config.isTest) console.error('[ossc] audit log write failed:', err.message);
+    });
+  });
+}
+
+export async function requireAuth(req, res, next) {
   req.admin = await resolveAdmin(req);
   if (!req.admin) throw new HttpError(401, 'Authentication required');
+  audit(req, res);
   next();
 }
 

@@ -39,7 +39,7 @@ Use the tokens (`bg-card`, `text-muted-foreground`, `border-border`, `text-brand
 | `Reveal` (`components/fx.tsx`) | Scroll-in animation that is visible without JavaScript and respects reduced motion |
 | `AuroraBackground`, `Counter`, `Spotlight` (`components/fx.tsx`) | Hero background, count-up numbers, hover spotlight |
 | `PageHero`, `EmptyState`, `MemberCard`, `EventCard` (`components/site/ui.tsx`) | Shared public building blocks |
-| `components/ui/*` | shadcn/ui primitives (button, card, dialog, sheet, tabs, tooltip, ...) |
+| `components/ui/*` | shadcn/ui primitives (button, sheet); add more with the shadcn CLI when needed |
 
 React Bits components used (vendored in `src/components/`): Aurora (hero), LogoLoop (organization logo wall), MagicBento (About the club), FlowingMenu (tracks), CircularText (club badge), ScrollVelocity (motto band), ClickSpark (click sparks), CountUp, Magnet (Apply button), SpotlightCard.
 

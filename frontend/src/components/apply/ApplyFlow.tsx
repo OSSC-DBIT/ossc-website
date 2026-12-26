@@ -14,7 +14,8 @@ type Step = 'loading' | 'signin' | 'status' | 'form' | 'done';
 export const STATUS_LABEL: Record<Application['status'], string> = {
   pending: 'Submitted',
   under_review: 'Under review',
-  accepted: 'Accepted',
+  shortlisted: 'Accepted for the test',
+  accepted: 'Selected',
   rejected: 'Not selected this drive',
 };
 
@@ -69,13 +70,25 @@ export function ApplyFlow() {
     setStep('signin');
   }
 
+  async function removePast(id: string, drive: string) {
+    if (!confirm(`Delete your application from ${drive || 'an earlier drive'}? This cannot be undone.`)) return;
+    try {
+      await api(`/apply/mine/${id}`, { method: 'DELETE' });
+      setSession((s) => s && { ...s, past: s.past.filter((a) => a._id !== id) });
+      setNotice('The earlier application was deleted.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete it');
+    }
+  }
+
   async function withdraw() {
-    if (!confirm('Withdraw your application? This deletes it permanently.')) return;
+    const warning = decided ? ' It was already decided, so you cannot apply again in this drive.' : '';
+    if (!confirm(`Withdraw your application? This deletes it permanently.${warning}`)) return;
     setBusy(true);
     try {
       await api('/apply/mine', { method: 'DELETE' });
       setApplication(null);
-      setStep('form');
+      await loadMine();
       setNotice('Your application was withdrawn.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not withdraw');
@@ -85,7 +98,9 @@ export function ApplyFlow() {
   }
 
   const win = options?.window;
-  const decided = application && ['accepted', 'rejected'].includes(application.status);
+  const core = options?.kind === 'core';
+  const statusText = (a: Pick<Application, 'status' | 'kind'>) => (a.status === 'shortlisted' && a.kind === 'core' ? 'Accepted for the interview' : STATUS_LABEL[a.status]);
+  const decided = application && ['shortlisted', 'accepted', 'rejected'].includes(application.status);
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
@@ -147,31 +162,45 @@ export function ApplyFlow() {
                 <p className="text-sm text-faint">Your application</p>
                 <h2 className="mt-1 text-2xl font-semibold">{application.fullName}</h2>
                 <p className="text-sm text-muted-foreground">
+                  {application.position && `${application.position} - `}
                   {application.year} year - {application.course} - Section {application.section} - {application.usn}
                 </p>
               </div>
               <span
                 className={cn(
                   'chip py-1 text-sm',
+                  application.status === 'shortlisted' && 'border-sky-500/40 text-sky-300',
                   application.status === 'accepted' && 'border-green-500/40 text-green-300',
                   application.status === 'rejected' && 'border-red-500/30 text-red-300',
                   !decided && 'border-brand/30 text-brand',
                 )}
               >
-                {STATUS_LABEL[application.status]}
+                {statusText(application)}
               </span>
             </div>
             <p className="mt-4 text-sm text-faint">
               Submitted {formatDateTime(application.createdAt)}
               {application.updatedAt !== application.createdAt && `, last edited ${formatDateTime(application.updatedAt)}`}.
             </p>
+            {application.status === 'shortlisted' && (
+              <div className="mt-4 rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 text-sm">
+                <p className="font-medium">{application.kind === 'core' ? 'You are invited to the interview.' : 'You can write the screening test.'}</p>
+                <p className="mt-1 text-muted-foreground">
+                  {application.test?.date ? [application.test.date, application.test.time, application.test.venue].filter(Boolean).join(', ') : 'The date will be announced.'}
+                </p>
+              </div>
+            )}
             {decided ? (
-              <p className="mt-4 text-sm text-muted-foreground">A decision has been made and emailed to you. The application can no longer be edited.</p>
+              <p className="mt-4 text-sm text-muted-foreground">{application.emailed
+                  ? 'A decision has been made and emailed to you.'
+                  : 'A decision has been made. If you have not received an email about it, contact the core team.'}{' '}
+                The application can no longer be edited.
+              </p>
             ) : (
               <p className="mt-4 text-sm text-muted-foreground">You can edit until a reviewer makes a decision. The decision reaches you by email.</p>
             )}
             <div className="mt-6 flex flex-wrap gap-3">
-              {!decided && win?.open && (
+              {!session?.locked && !session?.blocked && win?.open && (
                 <button className="btn-primary" onClick={() => setStep('form')}>
                   <PencilLine className="size-4" aria-hidden="true" /> Edit application
                 </button>
@@ -184,7 +213,15 @@ export function ApplyFlow() {
         )}
 
         {step === 'form' && options && (
-          win?.open ? (
+          session?.blocked ? (
+            <div className="card p-6 text-sm text-muted-foreground">You cannot apply at the moment. Contact the core team if you think this is a mistake.</div>
+          ) : session?.locked === 'accepted' ? (
+            <div className="card p-6 text-sm text-muted-foreground">You were already selected{core ? ' in this drive' : ''}, so there is no need to apply again.</div>
+          ) : session?.locked ? (
+            <div className="card p-6 text-sm text-muted-foreground">
+              Your application in this drive was already decided, so you cannot submit another one. You can apply again in the next drive.
+            </div>
+          ) : win?.open ? (
             <ApplicationForm
               options={options}
               email={email}
@@ -204,12 +241,33 @@ export function ApplyFlow() {
           )
         )}
 
+        {(step === 'form' || step === 'status') && session && session.past.length > 0 && (
+          <section className="card mt-6 p-6">
+            <h2 className="font-semibold">Earlier applications</h2>
+            <ul className="mt-3 divide-y divide-line text-sm">
+              {session.past.map((a) => (
+                <li key={a._id} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block truncate">{a.drive || 'Earlier drive'}</span>
+                    <span className="text-xs text-faint">
+                      {a.status === 'rejected' ? 'Not selected' : a.status === 'accepted' ? 'Selected' : a.status === 'shortlisted' ? 'Accepted for the test' : 'Not decided'}, submitted {formatDateTime(a.createdAt)}
+                    </span>
+                  </span>
+                  <button onClick={() => removePast(a._id, a.drive)} className="rounded-lg p-2 text-faint hover:bg-red-500/10 hover:text-red-300" aria-label={`Delete the application from ${a.drive || 'an earlier drive'}`}>
+                    <Trash2 className="size-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {step === 'done' && (
           <div className="card p-8 text-center">
             <CheckCircle2 className="mx-auto size-10 text-brand" aria-hidden="true" />
             <h2 className="mt-4 text-2xl font-semibold">Application saved</h2>
             <p className="mx-auto mt-2 max-w-md text-muted-foreground">
-              Join the WhatsApp group for announcements about the screening test. The decision reaches you by email.
+              Join the WhatsApp group for announcements about the {core ? 'interviews' : 'screening test'}. The decision reaches you by email.
             </p>
             <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
               {safeHref(whatsapp || options?.whatsapp) && (
@@ -251,13 +309,20 @@ export function ApplyFlow() {
         <div className="card p-5">
           <p className="text-sm font-medium">How selection works</p>
           <ol className="mt-3 space-y-3 text-sm text-muted-foreground">
-            {[
+            {(core
+              ? [
+                  'Sign in with Google, GitHub or LinkedIn, pick a position and submit the form.',
+                  'The core team and faculty leads review what you have done.',
+                  'Shortlisted people get an email with the interview date.',
+                  'The result reaches you by email.',
+                ]
+              : [
               'Sign in with Google, GitHub or LinkedIn and submit the form.',
               'Screening test: programming fundamentals for 1st-3rd sem, DSA, DBMS and networks for 5th-7th sem.',
               'Short interview where required.',
               'Provisional first month: Ubuntu, Git and your first PR.',
               'Confirmed on merit after the first monthly evaluation.',
-            ].map((t, i) => (
+            ]).map((t, i) => (
               <li key={t} className="flex gap-3">
                 <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand/15 text-[11px] font-semibold text-brand">{i + 1}</span>
                 {t}

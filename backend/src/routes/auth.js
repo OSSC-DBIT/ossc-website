@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import { enabledProviders } from '../services/oauth.js';
+import { setRandomPassword } from '../services/admins.js';
 import { limiter } from '../lib/limiter.js';
 import { Admin } from '../models/Admin.js';
 import { COOKIE_NAME, cookieOptions, requireAuth, signToken } from '../middleware/auth.js';
@@ -31,6 +33,11 @@ authRouter.post('/login', loginLimiter, async (req, res) => {
   res.json({ admin });
 });
 
+/** Public: which providers the login page can offer. */
+authRouter.get('/providers', (_req, res) => {
+  res.json({ providers: enabledProviders() });
+});
+
 authRouter.post('/logout', (_req, res) => {
   const { maxAge: _ignored, ...opts } = cookieOptions();
   res.clearCookie(COOKIE_NAME, opts);
@@ -44,10 +51,23 @@ authRouter.get('/me', requireAuth, (req, res) => {
 authRouter.post('/password', requireAuth, async (req, res) => {
   const { currentPassword, newPassword } = parse(passwordInput, req.body);
   const admin = await Admin.findById(req.admin._id).select('+passwordHash');
-  if (!(await admin.checkPassword(currentPassword))) throw new HttpError(400, 'Current password is incorrect');
+  if (!admin.passwordless && !(await admin.checkPassword(currentPassword))) throw new HttpError(400, 'Current password is incorrect');
   await admin.setPassword(newPassword);
   await admin.save();
+  // Every other session is now invalid; keep this one signed in.
+  res.cookie(COOKIE_NAME, signToken(admin), cookieOptions());
   res.status(204).end();
+});
+
+/** Disconnect a Google, GitHub or LinkedIn account from the signed-in admin. */
+authRouter.delete('/identities/:provider', requireAuth, async (req, res) => {
+  const { provider } = req.params;
+  const admin = await Admin.findById(req.admin._id);
+  if (!admin.identities.some((i) => i.provider === provider)) throw new HttpError(404, 'That account is not connected');
+  if (admin.passwordless && admin.identities.length === 1) throw new HttpError(400, 'Set a password first, or you could not sign in again');
+  admin.identities = admin.identities.filter((i) => i.provider !== provider);
+  await admin.save();
+  res.json({ admin });
 });
 
 export const adminsRouter = Router();
@@ -61,7 +81,9 @@ adminsRouter.post('/', async (req, res) => {
   const { name, email, password } = parse(adminInput, req.body);
   if (await Admin.exists({ email: email.toLowerCase() })) throw new HttpError(409, 'An admin with that email already exists');
   const admin = new Admin({ name, email });
-  await admin.setPassword(password);
+  if (password) await admin.setPassword(password);
+  else if (enabledProviders().length) await setRandomPassword(admin);
+  else throw new HttpError(400, 'Enter a password. No sign-in provider is configured.');
   await admin.save();
   res.status(201).json({ item: admin });
 });

@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Download, Loader2, Search, Trash2 } from 'lucide-react';
+import { Ban, Download, Loader2, Search, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { OAuthProvider } from '@/lib/types';
 import { cn, formatDateTime, timeAgo } from '@/lib/utils';
 import { PageTitle } from '@/components/admin/AdminShell';
+import { BlockModal } from '@/components/admin/BlockModal';
 import { useToast } from '@/components/admin/ui';
 import { Donut } from '@/components/charts';
 import { PROVIDERS } from '@/components/apply/SignIn';
@@ -21,6 +22,9 @@ interface Row {
   lastLoginProvider?: OAuthProvider | '';
   loginCount?: number;
   createdAt: string;
+  blocked: boolean;
+  applicationCount: number;
+  /** The latest one. */
   application?: { _id: string; status: string; fullName: string; createdAt: string };
 }
 
@@ -29,11 +33,12 @@ interface Resp {
   summary: { total: number; applied: number; notApplied: number; byProvider: Partial<Record<OAuthProvider, number>> };
 }
 
-const STATUS_LABEL: Record<string, string> = { pending: 'Pending', under_review: 'Under review', accepted: 'Accepted', rejected: 'Rejected' };
+const STATUS_LABEL: Record<string, string> = { pending: 'Pending', under_review: 'Under review', shortlisted: 'Accepted (test)', accepted: 'Selected', rejected: 'Rejected' };
 
 export default function SigninsAdmin() {
   const [data, setData] = useState<Resp | null>(null);
   const [f, setF] = useState({ q: '', applied: '', provider: '', sort: 'recent' });
+  const [blocking, setBlocking] = useState<Row | null>(null);
   const toast = useToast();
   const query = useMemo(() => new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString(), [f]);
 
@@ -45,11 +50,11 @@ export default function SigninsAdmin() {
   }, [load]);
 
   async function remove(r: Row) {
-    const what = r.application ? 'their sign-in record, linked accounts AND their application' : 'their sign-in record and linked accounts';
+    const what = r.application ? 'their sign-in record, linked accounts AND all their applications, in every drive' : 'their sign-in record and linked accounts';
     if (!confirm(`Delete all data for ${r.primaryEmail}?\n\nThis permanently removes ${what}. It cannot be undone.`)) return;
     try {
       const res = await api<{ deleted: { applications: number } }>(`/applicants/${r._id}`, { method: 'DELETE' });
-      toast.show(`Deleted ${r.primaryEmail}${res.deleted.applications ? ' and their application' : ''}`);
+      toast.show(`Deleted ${r.primaryEmail}${res.deleted.applications ? ' and their applications' : ''}`);
       load();
     } catch (e) {
       toast.show(e instanceof Error ? e.message : 'Delete failed', 'error');
@@ -129,12 +134,22 @@ export default function SigninsAdmin() {
             <li key={r._id} className="card p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="truncate font-medium">{r.name || '(no name)'}</p>
+                  <p className="truncate font-medium">
+{r.name || '(no name)'}
+{r.blocked && <span className="ml-2 text-xs text-red-300">Blocked</span>}
+</p>
                   <p className="truncate text-xs text-faint">{r.primaryEmail}</p>
                 </div>
-                <button onClick={() => remove(r)} className="rounded-lg p-2 text-faint hover:bg-red-500/10 hover:text-red-300" aria-label={`Delete all data for ${r.primaryEmail}`}>
+                <span className="flex shrink-0 justify-end">
+{!r.blocked && (
+  <button onClick={() => setBlocking(r)} className="rounded-lg p-2 text-faint hover:bg-red-500/10 hover:text-red-300" aria-label={`Block ${r.primaryEmail}`}>
+    <Ban className="size-4" />
+  </button>
+)}
+<button onClick={() => remove(r)} className="rounded-lg p-2 text-faint hover:bg-red-500/10 hover:text-red-300" aria-label={`Delete all data for ${r.primaryEmail}`}>
                   <Trash2 className="size-4" />
                 </button>
+</span>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {r.identities.map((i) => {
@@ -179,7 +194,10 @@ export default function SigninsAdmin() {
               {data.items.map((r) => (
                 <tr key={r._id} className="align-top">
                   <td className="px-4 py-3">
-                    <p className="font-medium">{r.name || '(no name)'}</p>
+                    <p className="font-medium">
+{r.name || '(no name)'}
+{r.blocked && <span className="chip ml-2 border-red-500/40 text-red-300">Blocked</span>}
+</p>
                     <p className="text-xs text-faint">{r.primaryEmail}</p>
                     {r.emails.length > 1 && <p className="text-xs text-faint">also {r.emails.filter((e) => e !== r.primaryEmail).join(', ')}</p>}
                   </td>
@@ -222,15 +240,23 @@ export default function SigninsAdmin() {
                     {r.application ? (
                       <Link href={`/admin/applications?q=${encodeURIComponent(r.primaryEmail)}`} className="chip hover:text-ink">
                         {STATUS_LABEL[r.application.status] ?? r.application.status}
+                        {r.applicationCount > 1 && `, ${r.applicationCount} in total`}
                       </Link>
                     ) : (
                       <span className={cn('chip border-brand/30 text-brand')}>Not applied</span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button onClick={() => remove(r)} className="rounded-lg p-2 text-faint hover:bg-red-500/10 hover:text-red-300" aria-label={`Delete all data for ${r.primaryEmail}`}>
+                    <span className="flex shrink-0 justify-end">
+{!r.blocked && (
+  <button onClick={() => setBlocking(r)} className="rounded-lg p-2 text-faint hover:bg-red-500/10 hover:text-red-300" aria-label={`Block ${r.primaryEmail}`}>
+    <Ban className="size-4" />
+  </button>
+)}
+<button onClick={() => remove(r)} className="rounded-lg p-2 text-faint hover:bg-red-500/10 hover:text-red-300" aria-label={`Delete all data for ${r.primaryEmail}`}>
                       <Trash2 className="size-4" />
                     </button>
+</span>
                   </td>
                 </tr>
               ))}
@@ -238,7 +264,18 @@ export default function SigninsAdmin() {
           </table>
         )}
       </div>
-      <p className="mt-3 text-xs text-faint">Deleting removes the person&apos;s sign-in record, linked accounts and application. If they sign in again, they start fresh.</p>
+      <p className="mt-3 text-xs text-faint">Deleting removes the person&apos;s sign-in record, linked accounts and all their applications. If they sign in again, they start fresh. A block stays until you remove it under Blocked.</p>
+      {blocking && (
+        <BlockModal
+          target={{ name: blocking.name || blocking.primaryEmail, applicantId: blocking._id }}
+          onClose={() => setBlocking(null)}
+          onDone={() => {
+            setBlocking(null);
+            toast.show('Blocked');
+            load().catch((e) => toast.show(e.message, 'error'));
+          }}
+        />
+      )}
       {toast.node}
     </>
   );
