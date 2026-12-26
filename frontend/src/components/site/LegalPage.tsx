@@ -4,7 +4,7 @@ import { FALLBACK_SETTINGS } from '@/lib/fallback';
 
 // Shown on /privacy and /terms, and stored with each application's consent.
 // Keep in sync with POLICY_VERSION on the backend when the text changes materially.
-export const POLICY_EFFECTIVE = '24 October 2026';
+export const POLICY_EFFECTIVE = '26 December 2026';
 
 export async function LegalPage({ title, eyebrow, children }: { title: string; eyebrow: string; children: React.ReactNode }) {
   const s = (await getSettings()) ?? FALLBACK_SETTINGS;

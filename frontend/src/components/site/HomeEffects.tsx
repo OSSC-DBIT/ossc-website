@@ -1,6 +1,7 @@
 'use client';
 
 // Client wrappers for React Bits components used on the home page.
+import { cn, shortName } from '@/lib/utils';
 import MagicBento, { type MagicBentoItem } from '@/components/MagicBento';
 import ScrollVelocity from '@/components/ScrollVelocity';
 import FlowingMenu from '@/components/FlowingMenu';
@@ -77,7 +78,7 @@ export function TeamStrip({ people }: { people: { image: string; name: string; r
               loading="lazy"
               className="mx-auto aspect-square w-full max-w-24 rounded-full object-cover ring-1 ring-border grayscale transition duration-500 group-hover:scale-105 group-hover:ring-2 group-hover:ring-brand group-hover:grayscale-0"
             />
-            <p className="mt-2.5 truncate text-[13px] font-medium sm:text-sm">{p.name.split(' ')[0]}</p>
+            <p className={cn('mt-2.5 text-[13px] font-medium sm:text-sm', shortName(p.name) === p.name && p.name.includes(' ') ? 'text-balance' : 'truncate')}>{shortName(p.name)}</p>
             <p className="truncate text-xs text-faint">{p.role}</p>
           </>
         );

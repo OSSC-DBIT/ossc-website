@@ -5,6 +5,7 @@ import { Contributor } from '../src/models/Contributor.js';
 import { setFetch } from '../src/services/github.js';
 import { contributionsOverview, filterExternal, syncAll } from '../src/services/contributions.js';
 import { config } from '../src/config.js';
+import { resetMemoryStore } from '../src/lib/kv.js';
 
 const FORM = {
   consent: true, fullName: 'Asha Rao', year: '1st', section: 'A', course: 'CSE', usn: 'REG2026001',
@@ -83,7 +84,7 @@ const pr = (owner, name, number, login, mergedAt = '2026-09-10T10:00:00Z') => ({
   pull_request: { merged_at: mergedAt },
 });
 
-function mockGithub({ members, prsByLogin, failOnce = new Set() }) {
+function mockGithub({ members, prsByLogin, failOnce = new Set(), forbidden = '' }) {
   const calls = [];
   setFetch(async (url) => {
     const u = new URL(url);
@@ -100,6 +101,7 @@ function mockGithub({ members, prsByLogin, failOnce = new Set() }) {
     }
     if (u.pathname.startsWith('/users/')) {
       const login = u.pathname.split('/')[2];
+      if (login === forbidden) return json({ message: 'Forbidden' }, 403);
       return json({ login, name: `Name ${login}`, avatar_url: `https://a/${login}`, type: login.includes('org') ? 'Organization' : 'User', bio: 'About', html_url: `https://github.com/${login}`, followers: 10 });
     }
     return json({ message: 'unexpected' }, 404);
@@ -161,6 +163,28 @@ describe('member contributions', () => {
     const s = await syncAll({ pauseMs: 0 });
     expect(s.failed).toEqual([]);
     expect((await Contributor.findOne({ login: 'carol' })).prCount).toBe(1);
+  });
+
+  it('keeps showing PRs after the Redis cache is lost', async () => {
+    mockGithub({ members: ['alice'], prsByLogin: { alice: [pr('rust-org', 'rust', 1, 'alice')] } });
+    await syncAll({ pauseMs: 0 });
+    resetMemoryStore();
+    expect((await contributionsOverview()).totals.prs).toBe(1);
+  });
+
+  it('a failed owner lookup reports the member as failed and keeps their stored PRs', async () => {
+    mockGithub({ members: ['alice'], prsByLogin: { alice: [pr('rust-org', 'rust', 1, 'alice')] } });
+    await syncAll({ pauseMs: 0 });
+    mockGithub({ members: ['alice'], prsByLogin: { alice: [pr('rust-org', 'rust', 1, 'alice'), pr('new-org', 'x', 2, 'alice')] }, forbidden: 'new-org' });
+    const s = await syncAll({ pauseMs: 0 });
+    expect(s.failed).toHaveLength(1);
+    expect((await Contributor.findOne({ login: 'alice' })).prCount).toBe(1);
+  });
+
+  it('runs one sync at a time', async () => {
+    mockGithub({ members: ['alice'], prsByLogin: {} });
+    const results = await Promise.all([syncAll({ pauseMs: 0 }), syncAll({ pauseMs: 0 })]);
+    expect(results.filter((r) => r.skipped)).toHaveLength(1);
   });
 
   it('public endpoint and admin management', async () => {

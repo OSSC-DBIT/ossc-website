@@ -29,6 +29,9 @@ const applicantSchema = new mongoose.Schema(
     // Provider used for the most recent sign-in, and how many times they signed in.
     lastLoginProvider: { type: String, default: '' },
     loginCount: { type: Number, default: 0 },
+    // Set when someone withdraws an application that was already decided. The application itself is
+    // deleted; this only stops a new one in the same drive.
+    lastDecision: { type: new mongoose.Schema({ status: String, drive: String, at: Date }, { _id: false }), default: undefined },
   },
   { timestamps: true },
 );

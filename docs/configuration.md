@@ -108,7 +108,7 @@ Each decision email carries an `Idempotency-Key` (application and status), so Re
 | Variable | Default | Description |
 | --- | --- | --- |
 | `CAPTCHA_DIFFICULTY` | `18` | Proof-of-work bits for the self-hosted captcha (8 to 24). Each step doubles the work; 18 takes about 1 to 2 seconds on a mid-range phone. |
-| `POLICY_VERSION` | `2026-10-24` | Version of the Privacy Policy and Terms. Stored with every applicant's consent; bump it when either page changes. |
+| `POLICY_VERSION` | `2026-12-26` | Version of the Privacy Policy and Terms. Stored with every applicant's consent; bump it when either page changes. |
 
 The open and close times of applications are set in **Admin > Site content > Recruitment**, not here.
 

@@ -56,6 +56,8 @@ The site is then at http://localhost (or `HTTP_PORT`).
 ```sh
 cd backend && npm test                # vitest: unit + API tests against an in-memory MongoDB
 cd frontend && npm run typecheck      # tsc --noEmit
+cd frontend && npm test               # vitest: helper functions
+cd backend && npm run lint            # eslint; the same script exists in frontend
 cd frontend && npm run build          # production build
 ```
 

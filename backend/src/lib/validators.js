@@ -134,6 +134,8 @@ export const settingsInput = z.object({
       .max(40)
       .refine((v) => v === '' || !Number.isNaN(new Date(v).getTime()), { message: 'Invalid date' }),
     closedMessage: text(400),
+    // Name of the current drive. A decision locks an applicant only within its own drive.
+    drive: text(60).default(''),
   }),
   stats: z.array(z.object({ value: text(20).min(1), label: text(60).min(1) })).max(8),
   domains: z

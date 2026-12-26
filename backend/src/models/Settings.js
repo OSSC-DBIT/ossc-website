@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS = {
     open: false,
     closesAt: '',
     closedMessage: 'Applications are closed right now. Follow the Discord for the next recruitment drive.',
+    drive: '',
   },
   stats: [
     { value: '5', label: 'Tracks' },

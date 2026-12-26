@@ -69,13 +69,25 @@ export function ApplyFlow() {
     setStep('signin');
   }
 
+  async function removePast(id: string, drive: string) {
+    if (!confirm(`Delete your application from ${drive || 'an earlier drive'}? This cannot be undone.`)) return;
+    try {
+      await api(`/apply/mine/${id}`, { method: 'DELETE' });
+      setSession((s) => s && { ...s, past: s.past.filter((a) => a._id !== id) });
+      setNotice('The earlier application was deleted.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete it');
+    }
+  }
+
   async function withdraw() {
-    if (!confirm('Withdraw your application? This deletes it permanently.')) return;
+    const warning = decided ? ' It was already decided, so you cannot apply again in this drive.' : '';
+    if (!confirm(`Withdraw your application? This deletes it permanently.${warning}`)) return;
     setBusy(true);
     try {
       await api('/apply/mine', { method: 'DELETE' });
       setApplication(null);
-      setStep('form');
+      await loadMine();
       setNotice('Your application was withdrawn.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not withdraw');
@@ -166,12 +178,16 @@ export function ApplyFlow() {
               {application.updatedAt !== application.createdAt && `, last edited ${formatDateTime(application.updatedAt)}`}.
             </p>
             {decided ? (
-              <p className="mt-4 text-sm text-muted-foreground">A decision has been made and emailed to you. The application can no longer be edited.</p>
+              <p className="mt-4 text-sm text-muted-foreground">{application.emailed
+                  ? 'A decision has been made and emailed to you.'
+                  : 'A decision has been made. If you have not received an email about it, contact the core team.'}{' '}
+                The application can no longer be edited.
+              </p>
             ) : (
               <p className="mt-4 text-sm text-muted-foreground">You can edit until a reviewer makes a decision. The decision reaches you by email.</p>
             )}
             <div className="mt-6 flex flex-wrap gap-3">
-              {!decided && win?.open && (
+              {!session?.locked && !session?.blocked && win?.open && (
                 <button className="btn-primary" onClick={() => setStep('form')}>
                   <PencilLine className="size-4" aria-hidden="true" /> Edit application
                 </button>
@@ -184,7 +200,15 @@ export function ApplyFlow() {
         )}
 
         {step === 'form' && options && (
-          win?.open ? (
+          session?.blocked ? (
+            <div className="card p-6 text-sm text-muted-foreground">You cannot apply at the moment. Contact the core team if you think this is a mistake.</div>
+          ) : session?.locked === 'accepted' ? (
+            <div className="card p-6 text-sm text-muted-foreground">You were already accepted, so there is no need to apply again.</div>
+          ) : session?.locked ? (
+            <div className="card p-6 text-sm text-muted-foreground">
+              Your application in this drive was already decided, so you cannot submit another one. You can apply again in the next drive.
+            </div>
+          ) : win?.open ? (
             <ApplicationForm
               options={options}
               email={email}
@@ -202,6 +226,27 @@ export function ApplyFlow() {
           ) : (
             <div className="card p-6 text-sm text-muted-foreground">You have no application on file, and the form opens with the next drive.</div>
           )
+        )}
+
+        {(step === 'form' || step === 'status') && session && session.past.length > 0 && (
+          <section className="card mt-6 p-6">
+            <h2 className="font-semibold">Earlier applications</h2>
+            <ul className="mt-3 divide-y divide-line text-sm">
+              {session.past.map((a) => (
+                <li key={a._id} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block truncate">{a.drive || 'Earlier drive'}</span>
+                    <span className="text-xs text-faint">
+                      {a.status === 'rejected' ? 'Not selected' : a.status === 'accepted' ? 'Accepted' : 'Not decided'}, submitted {formatDateTime(a.createdAt)}
+                    </span>
+                  </span>
+                  <button onClick={() => removePast(a._id, a.drive)} className="rounded-lg p-2 text-faint hover:bg-red-500/10 hover:text-red-300" aria-label={`Delete the application from ${a.drive || 'an earlier drive'}`}>
+                    <Trash2 className="size-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
         {step === 'done' && (

@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useState } from 'react';
 import {
+  Archive,
+  Ban,
   BarChart3,
   CalendarDays,
   ClipboardList,
@@ -31,7 +33,9 @@ const NAV = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/admin/insights', label: 'Insights', icon: BarChart3 },
   { href: '/admin/applications', label: 'Applications', icon: ClipboardList },
+  { href: '/admin/drives', label: 'Drives', icon: Archive },
   { href: '/admin/signins', label: 'Sign-ins', icon: LogIn },
+  { href: '/admin/blocked', label: 'Blocked', icon: Ban },
   { href: '/admin/contributors', label: 'Contributors', icon: GitPullRequest },
   { href: '/admin/events', label: 'Events', icon: CalendarDays },
   { href: '/admin/members', label: 'Members', icon: Users },

@@ -9,10 +9,10 @@ export const metadata: Metadata = { title: 'Members', description: 'Core members
 
 // Sections in the order they appear; empty optional sections are hidden.
 const GROUPS: { key: MemberGroup; title: string; intro: string; always?: boolean; empty?: string }[] = [
+  { key: 'faculty', title: 'Faculty leads', intro: 'Guiding the club from the department.' },
   { key: 'core', title: 'Core members', intro: 'The team that runs OSSC: sessions, reviews, mentoring and the club\'s GitHub organization.', always: true, empty: 'The core team list is being put together.' },
   { key: 'member', title: 'Members', intro: 'Confirmed on merit after the first month, and scored every month.', always: true, empty: 'Members are announced after the recruitment drive.' },
   { key: 'mentor', title: 'Mentors', intro: 'Seniors who own problem sets and guide domain tracks.' },
-  { key: 'faculty', title: 'Faculty coordinators', intro: 'Guiding the club from the department.' },
   { key: 'alumni', title: 'Alumni', intro: 'Where OSSC people went next.' },
 ];
 
@@ -30,7 +30,7 @@ export default async function MembersPage() {
           {sections.map((g, i) => {
             const list = team[g.key];
             return (
-              <details key={g.key} id={`g-${g.key}`} open={i === 0} className="group scroll-mt-24 border-border [&:not(:first-child)]:border-t">
+              <details key={g.key} id={`g-${g.key}`} open={i === 0 || g.key === 'core'} className="group scroll-mt-24 border-border [&:not(:first-child)]:border-t">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-6 px-6 py-7 transition-colors hover:bg-white/[0.02] sm:px-8 sm:py-8 [&::-webkit-details-marker]:hidden">
                   <span>
                     <span className="display block text-2xl font-semibold sm:text-4xl">

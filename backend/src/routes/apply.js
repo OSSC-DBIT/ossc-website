@@ -1,5 +1,7 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 import { config } from '../config.js';
+import { Applicant } from '../models/Applicant.js';
 import { Application } from '../models/Application.js';
 import { getSiteSettings } from '../models/Settings.js';
 import {
@@ -21,22 +23,28 @@ import {
   OTHER_COURSE,
   PROGRAMMING_LANGUAGES,
   YEARS,
+  applicantStanding,
   isDecided,
   isValidEmail,
   maskEmail,
   studentIdLabel,
+  toApplicantView,
   validateApplication,
   windowState,
 } from '../lib/application.js';
 import { BRANCH_USN_CODES, USN_COLLEGE_CODE } from '../lib/usn.js';
 import { OAuthError, beginAuth, completeAuth, enabledProviders, isProvider } from '../services/oauth.js';
 import { LinkError, connect, describe, disconnect, signIn } from '../services/applicants.js';
+import { applicantBlock } from '../services/blocks.js';
 import { issueChallenge, verifyCaptcha } from '../services/captcha.js';
 
 export const applyRouter = Router();
 
-const oauthLimiter = limiter({ name: 'oauth-ip', windowMs: 15 * 60 * 1000, limit: 60, message: 'Too many sign-in attempts. Try again later.' });
-const submitLimiter = limiter({ name: 'apply-ip', windowMs: 60 * 60 * 1000, limit: 30, message: 'Too many submissions. Try again later.' });
+// A campus network can put hundreds of students behind one IP, so signed-in requests are counted
+// per applicant, and the per-IP limit on sign-in is sized for a full lab (two requests each).
+const byApplicant = (req) => String(req.applicant._id);
+const oauthLimiter = limiter({ name: 'oauth-ip', windowMs: 15 * 60 * 1000, limit: 1000, message: 'Too many sign-in attempts. Try again later.' });
+const submitLimiter = limiter({ name: 'apply-user', windowMs: 60 * 60 * 1000, limit: 30, keyGenerator: byApplicant, message: 'Too many submissions. Try again later.' });
 
 const OAUTH_COOKIE = 'ossc_oauth';
 const OAUTH_TTL_SECONDS = 10 * 60;
@@ -141,15 +149,27 @@ applyRouter.post('/logout', (_req, res) => {
 });
 
 applyRouter.get('/mine', requireApplicant, async (req, res) => {
-  const application = await Application.findOne({ applicant: req.applicant._id }).lean();
-  res.json({ ...describe(req.applicant), application });
+  const [applications, settings, block] = await Promise.all([
+    Application.find({ applicant: req.applicant._id }).sort({ createdAt: -1 }).lean(),
+    getSiteSettings(),
+    applicantBlock(req.applicant),
+  ]);
+  const { current, past, locked } = applicantStanding(applications, req.applicant.lastDecision, settings.recruitment.drive);
+  res.json({
+    ...describe(req.applicant),
+    application: toApplicantView(current),
+    past: past.map((a) => ({ _id: a._id, drive: a.drive || '', status: a.status, createdAt: a.createdAt })),
+    // 'accepted' or 'rejected' when a decision blocks submitting in the current drive, else null.
+    locked,
+    blocked: Boolean(block),
+  });
 });
 
 /**
  * Captcha challenge for the signed-in applicant. Rate-limited, and each challenge is single use
  * and bound to the applicant, so challenges cannot be farmed and shared.
  */
-const captchaLimiter = limiter({ name: 'captcha-ip', windowMs: 15 * 60 * 1000, limit: 60, message: 'Too many captcha requests. Try again later.' });
+const captchaLimiter = limiter({ name: 'captcha-user', windowMs: 15 * 60 * 1000, limit: 30, keyGenerator: byApplicant, message: 'Too many captcha requests. Try again later.' });
 applyRouter.post('/captcha', requireApplicant, captchaLimiter, async (req, res) => {
   res.json(await issueChallenge(req.applicant._id));
 });
@@ -194,6 +214,9 @@ applyRouter.post(
 
     // Cheap checks first, so a bad form does not burn the single-use captcha token.
     const row = validateApplication(req.body);
+    if (await applicantBlock(applicant, row)) {
+      throw new HttpError(403, 'You cannot apply at the moment. Contact the core team if you think this is a mistake.');
+    }
 
     const profiles = profileSnapshot(applicant);
     const available = enabledProviders().filter((p) => PROFILE_PROVIDERS.includes(p));
@@ -214,15 +237,17 @@ applyRouter.post(
       throw new HttpError(400, msg, { captcha: msg });
     }
 
-    const existing = await Application.findOne({ applicant: applicant._id }).lean();
-    // A reviewer's decision is final for the drive; resubmitting must not reset it.
-    if (existing && isDecided(existing.status)) {
-      throw new HttpError(409, `Your application has already been ${existing.status}, so it can no longer be edited.`);
+    const applications = await Application.find({ applicant: applicant._id }).lean();
+    // A reviewer's decision is final for the drive; resubmitting or withdrawing must not reset it.
+    const drive = settings.recruitment.drive;
+    const { current: existing, locked: lock } = applicantStanding(applications, applicant.lastDecision, drive);
+    if (lock) {
+      throw new HttpError(409, `Your application has already been ${lock}, so it can no longer be ${existing ? 'edited' : 'submitted again in this drive'}.`);
     }
 
     // Same USN or phone under a different applicant means a second application. Refuse, don't merge.
     for (const field of ['usn', 'phone']) {
-      const dup = await Application.findOne({ [field]: row[field], applicant: { $ne: applicant._id } }, { email: 1 }).lean();
+      const dup = await Application.findOne({ [field]: row[field], drive, applicant: { $ne: applicant._id } }, { email: 1 }).lean();
       if (dup) {
         const label = field === 'usn' ? studentIdLabel(row.year, row.entryType) : 'mobile number';
         throw new HttpError(
@@ -238,6 +263,7 @@ applyRouter.post(
       email: applicant.primaryEmail,
       github: profiles.github,
       linkedin: profiles.linkedin,
+      drive,
       consent: { acceptedAt: new Date(), version: config.policyVersion },
     };
 
@@ -253,16 +279,29 @@ applyRouter.post(
         { returnDocument: 'after', runValidators: true },
       );
       if (!updated) throw new HttpError(409, 'Your application was just decided by a reviewer, so it can no longer be edited.');
-      return res.json({ application: updated, created: false, whatsapp: settings.links?.whatsapp || '' });
+      return res.json({ application: toApplicantView(updated), created: false, whatsapp: settings.links?.whatsapp || '' });
     }
 
     const created = await Application.create({ ...doc, applicant: applicant._id, status: 'pending' });
-    res.status(201).json({ application: created, created: true, whatsapp: settings.links?.whatsapp || '' });
+    res.status(201).json({ application: toApplicantView(created), created: true, whatsapp: settings.links?.whatsapp || '' });
   },
 );
 
-/** Withdraw: deletes the applicant's own application. */
-applyRouter.delete('/mine', requireApplicant, async (req, res) => {
-  await Application.deleteOne({ applicant: req.applicant._id });
+/**
+ * Withdraw: deletes the applicant's application in the current drive, or an earlier one by id. If
+ * it was already decided in the current drive, only the outcome is remembered, so withdrawing
+ * cannot be used to undo a decision.
+ */
+async function withdraw(req, res) {
+  const drive = (await getSiteSettings()).recruitment.drive;
+  const { id } = req.params;
+  if (id !== undefined && !mongoose.isValidObjectId(id)) throw new HttpError(404, 'Not found');
+  const old = await Application.findOneAndDelete({ applicant: req.applicant._id, ...(id ? { _id: id } : { drive }) });
+  if (id && !old) throw new HttpError(404, 'Not found');
+  if (old && isDecided(old.status) && (old.drive || '') === drive) {
+    await Applicant.updateOne({ _id: req.applicant._id }, { $set: { lastDecision: { status: old.status, drive, at: new Date() } } });
+  }
   res.status(204).end();
-});
+}
+applyRouter.delete('/mine', requireApplicant, withdraw);
+applyRouter.delete('/mine/:id', requireApplicant, withdraw);

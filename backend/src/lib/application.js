@@ -134,6 +134,27 @@ export function maskEmail(email) {
   return `${head}${'*'.repeat(Math.max(3, local.length - head.length))}@${domain}`;
 }
 
+/**
+ * Splits someone's applications into the one for `drive` and earlier ones, and tells whether a
+ * decision stops them from submitting now. Being accepted in any drive does; a rejection, or a
+ * decided application that was withdrawn, only counts for the drive it was made in.
+ */
+export function applicantStanding(applications, lastDecision, drive = '') {
+  const current = applications.find((a) => (a.drive || '') === drive) ?? null;
+  let locked = null;
+  if (applications.some((a) => a.status === 'accepted')) locked = 'accepted';
+  else if (current?.status === 'rejected') locked = 'rejected';
+  else if (!current && lastDecision && (lastDecision.drive || '') === drive) locked = lastDecision.status;
+  return { current, past: applications.filter((a) => a !== current), locked };
+}
+
+/** An application as its applicant may see it: no reviewer names, notes or delivery errors. */
+export function toApplicantView(app) {
+  if (!app) return null;
+  const { history: _h, notification, decidedBy: _d, ...rest } = typeof app.toObject === 'function' ? app.toObject() : app;
+  return { ...rest, emailed: notification?.status === 'sent' };
+}
+
 /** Recruitment window from site settings. */
 export function windowState(recruitment, now = new Date()) {
   const closesAt = recruitment?.closesAt ? new Date(recruitment.closesAt) : null;
@@ -151,7 +172,7 @@ export function windowState(recruitment, now = new Date()) {
 export const EXPORT_COLUMNS = [
   'Full Name', 'USN / Reg No', 'Year', 'Entry', 'Section', 'Branch', 'Email', 'Phone',
   'GitHub (verified)', 'LinkedIn (verified account)', 'Extra Profiles', 'Languages', 'Statement', 'Status',
-  'Consent (ISO)', 'Submitted (ISO)',
+  'Consent (ISO)', 'Submitted (ISO)', 'Drive',
 ];
 
 export function toExportRow(app) {
@@ -162,7 +183,7 @@ export function toExportRow(app) {
     (app.extraLinks || []).map((l) => `${l.label}: ${l.url}`).join(' | '),
     (app.languages || []).join('; '), app.about, app.status,
     app.consent?.acceptedAt ? new Date(app.consent.acceptedAt).toISOString() : '',
-    new Date(app.createdAt).toISOString(),
+    new Date(app.createdAt).toISOString(), app.drive || '',
   ];
 }
 

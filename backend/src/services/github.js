@@ -41,14 +41,16 @@ export async function gh(path, { retries = 3 } = {}) {
       if (res.ok) return res.json();
       const err = new Error(`GitHub ${res.status} for ${path}`);
       err.status = res.status;
+      err.permanent = true;
       // 403/429 with a rate-limit header, or a 5xx, is worth retrying; other 4xx are not.
       const limited = (res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0';
       if (!(res.status >= 500 || res.status === 429 || limited)) throw err;
+      err.permanent = false;
       lastErr = err;
       const reset = Number(res.headers.get('retry-after')) || 0;
       await sleep(Math.min(reset ? reset * 1000 : 2000 * (attempt + 1), 65_000));
     } catch (err) {
-      if (err.status && err.status < 500 && err.status !== 429 && err.status !== 403) throw err;
+      if (err.permanent) throw err;
       lastErr = err;
       if (attempt < retries) await sleep(1000 * 2 ** attempt);
     }

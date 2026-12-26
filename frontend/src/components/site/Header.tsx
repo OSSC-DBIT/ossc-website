@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowUpRight, Menu } from 'lucide-react';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { cn } from '@/lib/utils';
+import { BLOG_URL, cn } from '@/lib/utils';
 
 const NAV = [
   { href: '/', label: 'Home' },
@@ -41,7 +41,7 @@ export function Header({ shortName, recruitmentOpen, github }: { shortName: stri
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.jpg" alt="" width={32} height={32} className="size-8 rounded-full ring-1 ring-brand/40 transition-transform duration-500 group-hover:rotate-[20deg]" />
           <span className="font-semibold tracking-tight">{shortName}</span>
-          <span className="hidden text-sm text-faint sm:inline">DBIT</span>
+          <span className="hidden text-sm text-faint sm:inline md:hidden lg:inline">DBIT</span>
         </Link>
 
         <nav aria-label="Main" className="hidden items-center rounded-full border border-border/60 bg-white/[0.02] p-1 md:flex">
@@ -50,7 +50,7 @@ export function Header({ shortName, recruitmentOpen, github }: { shortName: stri
               key={n.href}
               href={n.href}
               aria-current={active(n.href) ? 'page' : undefined}
-              className={cn('relative rounded-full px-4 py-1.5 text-sm transition-colors', active(n.href) ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}
+              className={cn('relative rounded-full px-3 py-1.5 text-sm whitespace-nowrap transition-colors lg:px-4', active(n.href) ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}
             >
               {active(n.href) && (
                 <motion.span layoutId="nav-pill" className="absolute inset-0 -z-10 rounded-full bg-white/[0.08] ring-1 ring-white/10" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
@@ -58,6 +58,9 @@ export function Header({ shortName, recruitmentOpen, github }: { shortName: stri
               {n.label}
             </Link>
           ))}
+          <a href={BLOG_URL} target="_blank" rel="noreferrer" className="rounded-full px-3 py-1.5 text-sm whitespace-nowrap text-muted-foreground lg:px-4 transition-colors hover:text-foreground">
+            Blogs
+          </a>
         </nav>
 
         <div className="flex items-center gap-2">
@@ -66,7 +69,7 @@ export function Header({ shortName, recruitmentOpen, github }: { shortName: stri
               GitHub <ArrowUpRight className="size-3.5" aria-hidden="true" />
             </a>
           )}
-          <Link href="/apply" className={cn(recruitmentOpen ? 'btn-primary' : 'btn-ghost', 'hidden h-9 px-4 py-0 sm:inline-flex')}>
+          <Link href="/apply" className={cn(recruitmentOpen ? 'btn-primary' : 'btn-ghost', 'hidden h-9 px-4 py-0 whitespace-nowrap sm:inline-flex')}>
             {cta}
           </Link>
 
@@ -99,6 +102,9 @@ export function Header({ shortName, recruitmentOpen, github }: { shortName: stri
                     </Link>
                   </SheetClose>
                 ))}
+                <a href={BLOG_URL} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-xl px-4 py-3.5 text-base text-muted-foreground hover:text-foreground">
+                  Blogs <ArrowUpRight className="size-4 opacity-40" aria-hidden="true" />
+                </a>
                 {github && (
                   <a href={github} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-xl px-4 py-3.5 text-base text-muted-foreground hover:text-foreground">
                     GitHub <ArrowUpRight className="size-4 opacity-40" aria-hidden="true" />

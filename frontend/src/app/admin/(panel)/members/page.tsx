@@ -10,7 +10,7 @@ const GROUPS = [
   { value: 'core', label: 'Core member' },
   { value: 'member', label: 'Member' },
   { value: 'mentor', label: 'Mentor' },
-  { value: 'faculty', label: 'Faculty' },
+  { value: 'faculty', label: 'Faculty leads' },
   { value: 'alumni', label: 'Alumni' },
 ];
 

@@ -69,7 +69,7 @@ export default async function PrivacyPage() {
         <h2>4. Where it is stored and who processes it</h2>
         <p>
           Data is stored in a MongoDB database and a Redis cache on a server operated by the club. Google, GitHub and LinkedIn handle
-          sign-in under their own privacy policies. The application form's anti-bot check runs on our own server: your browser solves a short
+          sign-in under their own privacy policies. The application form&apos;s anti-bot check runs on our own server: your browser solves a short
           computation, and nothing is sent to a third party. Decision emails are sent through the club&apos;s email provider.
           {' '}While the site is temporarily served through ngrok, traffic passes through ngrok&apos;s network.
         </p>
@@ -78,9 +78,14 @@ export default async function PrivacyPage() {
       <section>
         <h2>5. Retention and deletion</h2>
         <p>
-          Applications are kept for the current academic year for evaluation records. You can withdraw at any time from{' '}
-          <Link href="/apply">your application page</Link>, which permanently deletes your application. You can also disconnect linked
-          accounts there.
+          Applications from past recruitment drives are kept as club records until the core team deletes them or you do. You can delete each of
+          yours at any time from <Link href="/apply">your application page</Link>. If the current drive already decided your application, we keep
+          only the outcome and the drive with your sign-in record, so that one drive has one decision. Statistics about a drive, such as the
+          number of applicants per branch, are kept without names. You can also disconnect linked accounts there.
+        </p>
+        <p className="mt-3">
+          If the core team blocks someone from applying, for example for false information, we keep their name, email addresses, USN, mobile
+          number, linked account ids and the reason until the block is removed, even if their other data is deleted.
         </p>
       </section>
 

@@ -1,12 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Download, ExternalLink, Loader2, Search, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { Ban, Download, ExternalLink, Loader2, Search, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
-import type { Application, ApplicationStatus } from '@/lib/types';
+import type { Application, ApplicationStatus, BlockEntry } from '@/lib/types';
 import { cn, formatDateTime, safeHref } from '@/lib/utils';
 import { PageTitle } from '@/components/admin/AdminShell';
 import { Field, Modal, useToast } from '@/components/admin/ui';
+import { BlockModal } from '@/components/admin/BlockModal';
+import { driveLabel, driveParam, useDrives } from '@/lib/drives';
 import { PROFILE_OPTIONS } from '@/lib/filters';
 
 const STATUSES: { value: ApplicationStatus; label: string }[] = [
@@ -35,14 +38,18 @@ interface Stats {
 export default function ApplicationsAdmin() {
   const [items, setItems] = useState<Application[] | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
-  const empty = { q: '', status: '', year: '', branch: '', section: '', sort: 'newest', profiles: '', entry: '', extra: '', language: '', from: '', to: '' };
+  const drives = useDrives();
+  const currentDrive = drives?.find((d) => d.current);
+  const empty = { drive: '', q: '', status: '', year: '', branch: '', section: '', sort: 'newest', profiles: '', entry: '', extra: '', language: '', from: '', to: '' };
   const [filters, setFilters] = useState(empty);
   const [selected, setSelected] = useState<Application | null>(null);
   const [showMore, setShowMore] = useState(false);
+  const [ready, setReady] = useState(false);
   const toast = useToast();
 
-  // Links from Insights / Sign-ins arrive with filters in the URL (e.g. ?profiles=github_only).
+  // Without filters in the URL, start on the current drive. Links from Insights / Sign-ins arrive with filters in the URL (e.g. ?profiles=github_only).
   useEffect(() => {
+    if (!drives) return;
     const p = new URLSearchParams(window.location.search);
     const next = { ...empty };
     let any = false;
@@ -53,16 +60,18 @@ export default function ApplicationsAdmin() {
         any = true;
       }
     }
-    if (any) setFilters(next);
+    if (!any && currentDrive) next.drive = driveParam(currentDrive.name);
+    setFilters(next);
+    setReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [drives]);
 
   const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
   const moreActive = Boolean(filters.profiles || filters.entry || filters.extra || filters.language || filters.from || filters.to);
 
   const load = useCallback(async () => {
     try {
-      const [list, s] = await Promise.all([api<{ items: Application[] }>(`/applications?${query}`), api<Stats>('/applications/stats')]);
+      const [list, s] = await Promise.all([api<{ items: Application[] }>(`/applications?${query}`), api<Stats>(`/applications/stats?${new URLSearchParams(filters.drive ? { drive: filters.drive } : {})}`)]);
       setItems(list.items);
       setStats(s);
     } catch (e) {
@@ -73,9 +82,10 @@ export default function ApplicationsAdmin() {
   }, [query]);
 
   useEffect(() => {
+    if (!ready) return;
     const t = setTimeout(load, 250);
     return () => clearTimeout(t);
-  }, [load]);
+  }, [load, ready]);
 
   const setF = (k: keyof typeof filters, v: string) => setFilters((p) => ({ ...p, [k]: v }));
 
@@ -86,6 +96,21 @@ export default function ApplicationsAdmin() {
           <Download className="size-4" aria-hidden="true" /> Export CSV
         </a>
       </PageTitle>
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <select className="input w-auto max-w-full" aria-label="Drive" value={filters.drive} onChange={(e) => setF('drive', e.target.value)}>
+          <option value="">All drives</option>
+          {drives?.map((d) => (
+            <option key={d.name} value={driveParam(d.name)}>
+              {driveLabel(d.name)}
+              {d.current ? ' (current)' : ''}
+            </option>
+          ))}
+        </select>
+        <Link href="/admin/drives" className="text-sm text-brand hover:underline">
+          Manage drives
+        </Link>
+      </div>
 
       {stats && (
         <div className="mb-6 grid grid-cols-3 gap-2 sm:gap-3 md:grid-cols-5">
@@ -157,7 +182,7 @@ export default function ApplicationsAdmin() {
       {(moreActive || filters.q || filters.status || filters.year || filters.branch || filters.section) && (
         <div className="mb-4 flex items-center gap-3 text-sm text-muted-foreground">
           <span>{items?.length ?? 0} matching</span>
-          <button className="text-brand hover:underline" onClick={() => setFilters(empty)}>
+          <button className="text-brand hover:underline" onClick={() => setFilters({ ...empty, drive: filters.drive })}>
             Clear filters
           </button>
         </div>
@@ -187,7 +212,11 @@ export default function ApplicationsAdmin() {
                   {a.github?.login && <span>@{a.github.login}</span>}
                   {a.linkedin?.providerId && <span>LinkedIn</span>}
                 </p>
-                <p className="mt-2 text-xs text-faint">{formatDateTime(a.createdAt)}</p>
+                <p className="mt-2 text-xs text-faint">
+                  {formatDateTime(a.createdAt)}
+                  {!filters.drive && `, ${driveLabel(a.drive)}`}
+                  {a.blocked && <span className="text-red-300">, blocked</span>}
+                </p>
               </button>
             </li>
           ))}
@@ -220,6 +249,7 @@ export default function ApplicationsAdmin() {
                     <button className="text-left font-medium hover:text-brand" onClick={() => setSelected(a)}>
                       {a.fullName}
                     </button>
+                    {a.blocked && <span className="chip ml-2 border-red-500/40 text-red-300">Blocked</span>}
                     <p className="text-xs text-faint">
                       {a.email}
                       {a.github?.login && ` - @${a.github.login}`}
@@ -246,7 +276,10 @@ export default function ApplicationsAdmin() {
                   <td className="px-4 py-3">
                     <span className={cn('chip', STATUS_STYLE[a.status])}>{STATUSES.find((s) => s.value === a.status)?.label}</span>
                   </td>
-                  <td className="px-4 py-3 text-xs whitespace-nowrap text-faint">{formatDateTime(a.createdAt)}</td>
+                  <td className="px-4 py-3 text-xs whitespace-nowrap text-faint">
+                    {formatDateTime(a.createdAt)}
+                    {!filters.drive && <p>{driveLabel(a.drive)}</p>}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -256,6 +289,7 @@ export default function ApplicationsAdmin() {
 
       {selected && (
         <ApplicationDetail
+          key={selected._id}
           app={selected}
           onClose={() => setSelected(null)}
           onChanged={(msg, tone) => {
@@ -269,6 +303,15 @@ export default function ApplicationsAdmin() {
     </>
   );
 }
+
+const MAIL_STATUS: Record<string, string> = {
+  sending: 'Sending the decision email...',
+  sent: 'Decision email sent.',
+  failed: 'The decision email failed to send.',
+  not_configured: 'Not emailed: no email provider is configured.',
+  skipped: 'Decided without emailing the applicant.',
+  unknown: 'No record of a decision email.',
+};
 
 function ApplicationDetail({
   app,
@@ -286,6 +329,36 @@ function ApplicationDetail({
   const [nextTestDate, setNextTestDate] = useState('');
   const [notify, setNotify] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState<{ others: Application[]; block: BlockEntry | null } | null>(null);
+  const [blocking, setBlocking] = useState(false);
+
+  const loadMore = useCallback(
+    () => api<{ others: Application[]; block: BlockEntry | null }>(`/applications/${app._id}`).then(setMore),
+    [app._id],
+  );
+  useEffect(() => {
+    loadMore().catch((e) => onChanged(e instanceof Error ? e.message : 'Could not load the full record', 'error'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadMore]);
+
+  async function openOther(id: string) {
+    try {
+      onUpdated((await api<{ item: Application }>(`/applications/${id}`)).item);
+    } catch (e) {
+      onChanged(e instanceof Error ? e.message : 'Could not open it', 'error');
+    }
+  }
+
+  async function unblock(b: BlockEntry) {
+    if (!confirm(`Unblock ${app.fullName}? They will be able to apply again.`)) return;
+    try {
+      await api(`/blocks/${b._id}`, { method: 'DELETE' });
+      await loadMore();
+      onChanged('Unblocked');
+    } catch (e) {
+      onChanged(e instanceof Error ? e.message : 'Could not unblock', 'error');
+    }
+  }
 
   async function save() {
     setBusy(true);
@@ -309,6 +382,21 @@ function ApplicationDetail({
     }
   }
 
+  async function resend() {
+    if (app.notification?.status === 'sent' && !confirm('This email was already sent. Send it again?')) return;
+    setBusy(true);
+    try {
+      const res = await api<{ item: Application; notified: string; notifyError?: string }>(`/applications/${app._id}/resend-email`, { method: 'POST' });
+      onUpdated(res.item);
+      if (res.notified === 'sent') onChanged('Decision email sent.');
+      else onChanged(res.notifyError ? `Email failed: ${res.notifyError}` : 'No email provider is configured, so no email was sent.', 'error');
+    } catch (e) {
+      onChanged(e instanceof Error ? e.message : 'Could not send the email', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove() {
     if (!confirm(`Delete ${app.fullName}'s application permanently?`)) return;
     try {
@@ -326,6 +414,7 @@ function ApplicationDetail({
     ['USN / Reg no', <span key="u" className="font-mono">{app.usn}</span>],
     ['Year', `${app.year} (${app.entryType})`],
     ['Branch / section', `${app.course} / ${app.section}`],
+    ['Drive', driveLabel(app.drive)],
   ];
   if (app.languages.length) rows.push(['Languages', app.languages.join(', ')]);
   rows.push([
@@ -356,6 +445,7 @@ function ApplicationDetail({
   const decided = status === 'accepted' || status === 'rejected';
 
   return (
+    <>
     <Modal title={app.fullName} onClose={onClose} wide>
       <div className="grid gap-6 md:grid-cols-[1fr_260px]">
         <div className="space-y-5">
@@ -382,6 +472,50 @@ function ApplicationDetail({
             <p className="text-xs text-faint">Statement of intent</p>
             <p className="mt-1.5 rounded-xl border border-line bg-bg p-4 text-sm leading-relaxed whitespace-pre-wrap">{app.about}</p>
           </div>
+          {(app.history?.length ?? 0) > 0 && (
+            <div>
+              <p className="text-xs text-faint">Review history</p>
+              <ol className="mt-1.5 space-y-2 text-sm">
+                {app.history!.map((h, i) => (
+                  <li key={i} className="rounded-xl border border-line bg-bg px-4 py-2.5">
+                    <p>
+                      {STATUSES.find((s) => s.value === h.status)?.label ?? h.status}{' '}
+                      <span className="text-xs text-faint">
+                        {h.by}, {formatDateTime(h.at)}
+                      </span>
+                    </p>
+                    {h.reason && <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{h.reason}</p>}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+          {more && more.others.length > 0 && (
+            <div>
+              <p className="text-xs text-faint">Other drives</p>
+              <ul className="mt-1.5 space-y-2 text-sm">
+                {more.others.map((o) => (
+                  <li key={o._id}>
+                    <button onClick={() => openOther(o._id)} className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-bg px-4 py-2.5 text-left hover:border-line-strong">
+                      <span>
+                        {driveLabel(o.drive)}{' '}
+                        <span className="text-xs text-faint">
+                          {formatDateTime(o.createdAt)}
+                          {o.email !== app.email && `, as ${o.fullName} (${o.email})`}
+                        </span>
+                      </span>
+                      <span className={cn('chip', STATUS_STYLE[o.status])}>{STATUSES.find((s) => s.value === o.status)?.label}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {more?.block && (
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">
+              Blocked by {more.block.by}, {formatDateTime(more.block.createdAt)}.{more.block.reason && ` ${more.block.reason}`}
+            </p>
+          )}
           <p className="text-xs text-faint">
             Submitted {formatDateTime(app.createdAt)}
             {app.decidedBy ? `. Decided by ${app.decidedBy}${app.decidedAt ? ` on ${formatDateTime(app.decidedAt)}` : ''}` : ''}.
@@ -417,11 +551,43 @@ function ApplicationDetail({
           <button className="btn-primary w-full" onClick={save} disabled={busy || status === app.status}>
             {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} Update status
           </button>
+          {(app.status === 'accepted' || app.status === 'rejected') && (
+            <div className="space-y-2 border-t border-line pt-4">
+              <p className={`text-xs ${app.notification?.status === 'failed' ? 'text-red-300' : 'text-faint'}`}>
+                {MAIL_STATUS[app.notification?.status ?? 'unknown']}
+              </p>
+              <button className="btn-ghost w-full" onClick={resend} disabled={busy}>
+                {app.notification?.status === 'sent' ? 'Send email again' : 'Send decision email'}
+              </button>
+            </div>
+          )}
+          {more &&
+            (more.block ? (
+              <button className="btn-ghost w-full" onClick={() => unblock(more.block!)}>
+                Unblock
+              </button>
+            ) : (
+              <button className="btn-danger w-full" onClick={() => setBlocking(true)}>
+                <Ban className="size-4" aria-hidden="true" /> Block
+              </button>
+            ))}
           <button className="btn-danger w-full" onClick={remove}>
             <Trash2 className="size-4" aria-hidden="true" /> Delete
           </button>
         </div>
       </div>
     </Modal>
+    {blocking && (
+      <BlockModal
+        target={{ name: app.fullName, applicationId: app._id }}
+        onClose={() => setBlocking(false)}
+        onDone={() => {
+          setBlocking(false);
+          onChanged(`${app.fullName} is blocked`);
+          loadMore().catch(() => {});
+        }}
+      />
+    )}
+    </>
   );
 }

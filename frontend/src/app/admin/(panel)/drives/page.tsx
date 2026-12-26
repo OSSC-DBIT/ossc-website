@@ -1,0 +1,200 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { Download, Loader2, PencilLine, Plus, Trash2 } from 'lucide-react';
+import { ApiError, api } from '@/lib/api';
+import { driveLabel, driveParam, type DriveInfo } from '@/lib/drives';
+import { formatDateTime } from '@/lib/utils';
+import { PageTitle } from '@/components/admin/AdminShell';
+import { Field, Modal, useToast } from '@/components/admin/ui';
+import { ChartCard, StackedBars } from '@/components/charts';
+
+const STATUS = [
+  { key: 'pending', label: 'Pending', color: '#a1a1aa' },
+  { key: 'under_review', label: 'Under review', color: '#fb923c' },
+  { key: 'accepted', label: 'Accepted', color: '#4ade80' },
+  { key: 'rejected', label: 'Rejected', color: '#f87171' },
+];
+
+const breakdown = (o: Record<string, number>) =>
+  Object.entries(o)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, n]) => `${k} ${n}`)
+    .join(', ');
+
+export default function DrivesAdmin() {
+  const [drives, setDrives] = useState<DriveInfo[] | null>(null);
+  const [editing, setEditing] = useState<{ from: string | null } | null>(null);
+  const toast = useToast();
+
+  useEffect(() => {
+    api<{ items: DriveInfo[] }>('/drives')
+      .then((r) => setDrives(r.items))
+      .catch((e) => {
+        toast.show(e.message, 'error');
+        setDrives([]);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function purge(d: DriveInfo) {
+    const typed = prompt(
+      `This permanently deletes the ${d.stored} stored applications of "${driveLabel(d.name)}". The statistics stay. Export the CSV first if you need the details.\n\nType DELETE to continue.`,
+    );
+    if (typed === null) return;
+    if (typed.trim() !== 'DELETE') return toast.show('Nothing was deleted', 'error');
+    try {
+      const res = await api<{ deleted: number; items: DriveInfo[] }>('/drives/purge', { method: 'POST', json: { name: d.name } });
+      setDrives(res.items);
+      toast.show(`Deleted ${res.deleted} applications. The statistics were kept.`);
+    } catch (e) {
+      toast.show(e instanceof Error ? e.message : 'Delete failed', 'error');
+    }
+  }
+
+  const current = drives?.find((d) => d.current);
+  const withData = drives?.filter((d) => d.total > 0) ?? [];
+
+  return (
+    <>
+      <PageTitle title="Drives" intro="Every recruitment drive, with its applications and results.">
+        <button className="btn-primary" onClick={() => setEditing({ from: null })} disabled={!drives}>
+          <Plus className="size-4" aria-hidden="true" /> Start a new drive
+        </button>
+      </PageTitle>
+
+      {!drives ? (
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Loading...
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {withData.length > 1 && (
+            <ChartCard title="Drives compared" subtitle="Applications by result">
+              <StackedBars title="Applications by drive and result" keys={STATUS} rows={withData.map((d) => ({ label: driveLabel(d.name), values: d.byStatus }))} />
+            </ChartCard>
+          )}
+          <ul className="space-y-4">
+            {drives.map((d) => (
+              <li key={d.name} className="card p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="flex flex-wrap items-center gap-2 font-semibold break-words">
+                      {driveLabel(d.name)}
+                      {d.current && <span className="chip border-brand/40 text-brand">Current</span>}
+                    </h2>
+                    <p className="mt-1 text-xs text-faint">
+                      {d.startedAt ? `Started ${formatDateTime(d.startedAt)}` : 'No applications yet'}
+                      {d.endedAt && `, ended ${formatDateTime(d.endedAt)}`}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => setEditing({ from: d.name })}>
+                      <PencilLine className="size-3.5" aria-hidden="true" /> Rename
+                    </button>
+                    {d.stored > 0 && (
+                      <>
+                        <Link href={`/admin/applications?drive=${encodeURIComponent(driveParam(d.name))}`} className="btn-ghost px-3 py-1.5 text-xs">
+                          Applications
+                        </Link>
+                        <Link href={`/admin/insights?drive=${encodeURIComponent(driveParam(d.name))}`} className="btn-ghost px-3 py-1.5 text-xs">
+                          Insights
+                        </Link>
+                        <a href={`/api/applications/export?drive=${encodeURIComponent(driveParam(d.name))}`} className="btn-ghost px-3 py-1.5 text-xs">
+                          <Download className="size-3.5" aria-hidden="true" /> CSV
+                        </a>
+                      </>
+                    )}
+                    {!d.current && d.stored > 0 && (
+                      <button className="btn-danger px-3 py-1.5 text-xs" onClick={() => purge(d)}>
+                        <Trash2 className="size-3.5" aria-hidden="true" /> Delete applications
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <dl className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5">
+                  {[{ label: 'Applications', n: d.total }, ...STATUS.map((s) => ({ label: s.label, n: d.byStatus[s.key] ?? 0 }))].map((x) => (
+                    <div key={x.label} className="flex flex-col-reverse">
+                      <dt className="text-xs text-faint">{x.label}</dt>
+                      <dd className="text-xl font-semibold">{x.n}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {d.total > 0 && (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    Years: {breakdown(d.byYear)}. Branches: {breakdown(d.byCourse)}.
+                  </p>
+                )}
+                {d.purgedAt && <p className="mt-2 text-xs text-faint">Applications deleted {formatDateTime(d.purgedAt)}; statistics kept.</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {editing && (
+        <DriveForm
+          from={editing.from}
+          current={current}
+          onClose={() => setEditing(null)}
+          onSaved={(items, msg) => {
+            setDrives(items);
+            setEditing(null);
+            toast.show(msg);
+          }}
+        />
+      )}
+      {toast.node}
+    </>
+  );
+}
+
+function DriveForm({ from, current, onClose, onSaved }: { from: string | null; current?: DriveInfo; onClose: () => void; onSaved: (items: DriveInfo[], msg: string) => void }) {
+  const [name, setName] = useState(from ?? '');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const undecided = (current?.byStatus.pending ?? 0) + (current?.byStatus.under_review ?? 0);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await api<{ items: DriveInfo[] }>(from === null ? '/drives' : '/drives/rename', { method: 'POST', json: from === null ? { name } : { from, to: name } });
+      onSaved(res.items, from === null ? `${name.trim()} is now the current drive` : 'Drive renamed');
+    } catch (err) {
+      setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not save');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={from === null ? 'Start a new drive' : `Rename ${driveLabel(from)}`} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Name" htmlFor="drive-name" error={error} hint="For example 2027 January">
+          <input id="drive-name" className="input" maxLength={60} required value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        {from === null && (
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p>
+              {current?.total ? `The ${current.total} applications in "${driveLabel(current.name)}" are kept and stay visible here.` : 'New applications will go into this drive.'} Everyone who was not accepted can
+              apply again.
+            </p>
+            {undecided > 0 && <p className="text-brand">{undecided} applications are still undecided. You can still decide them after starting the new drive.</p>}
+            <p>
+              Opening and closing the form is separate: see <Link href="/admin/settings" className="text-brand hover:underline">Site content</Link>.
+            </p>
+          </div>
+        )}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn-primary" disabled={busy || !name.trim()}>
+            {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} {from === null ? 'Start drive' : 'Rename'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

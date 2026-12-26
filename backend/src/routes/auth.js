@@ -47,6 +47,8 @@ authRouter.post('/password', requireAuth, async (req, res) => {
   if (!(await admin.checkPassword(currentPassword))) throw new HttpError(400, 'Current password is incorrect');
   await admin.setPassword(newPassword);
   await admin.save();
+  // Every other session is now invalid; keep this one signed in.
+  res.cookie(COOKIE_NAME, signToken(admin), cookieOptions());
   res.status(204).end();
 });
 

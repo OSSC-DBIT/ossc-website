@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { assertConfig, config } from './config.js';
 import { createApp } from './app.js';
-import { bootstrapAdmin, connectDb } from './db.js';
+import { bootstrapAdmin, connectDb, seedFacultyLeads } from './db.js';
 import { connectRedis, disconnectRedis } from './lib/kv.js';
 import { mailConfigured, mailProviders } from './lib/mailer.js';
 import { enabledProviders } from './services/oauth.js';
@@ -16,6 +16,7 @@ if (config.redisUrl) {
   console.warn('[ossc] REDIS_URL not set: using in-memory store (single process, dev only).');
 }
 await bootstrapAdmin();
+await seedFacultyLeads();
 
 const server = createApp().listen(config.port, () => {
   console.log(`[ossc] API listening on :${config.port}`);

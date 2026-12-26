@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { getContributions, getCoreMembers, getEvents, getMembers, getSettings } from '@/lib/server-api';
-import { buildTeam } from '@/lib/team';
+import { buildTeam, type TeamMember } from '@/lib/team';
 import { recruitmentOpen } from '@/lib/recruitment';
 import { FALLBACK_SETTINGS } from '@/lib/fallback';
 import { formatDateTime, safeHref } from '@/lib/utils';
@@ -35,6 +35,13 @@ function TextLink({ href, children }: { href: string; children: React.ReactNode 
 
 const monthYear = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '');
 
+const toPerson = (m: TeamMember, fallbackRole: string) => ({
+  image: m.avatar || (m.github ? `https://github.com/${m.github}.png?size=200` : '/logo.jpg'),
+  name: m.name,
+  role: m.role || fallbackRole,
+  url: m.github ? `https://github.com/${m.github}` : undefined,
+});
+
 export default async function HomePage() {
   const [settingsRaw, upcoming, members, coreMembers, contributions] = await Promise.all([
     getSettings(),
@@ -45,7 +52,7 @@ export default async function HomePage() {
   ]);
   const s = settingsRaw ?? FALLBACK_SETTINGS;
   const team = buildTeam(members, coreMembers);
-  const core = [...team.faculty, ...team.core].slice(0, 8);
+  const core = team.core;
   const open = recruitmentOpen(s.recruitment);
   const discord = safeHref(s.links.discord);
   const orgs = (contributions?.organizations ?? []).filter((o) => o.type === 'Organization');
@@ -238,17 +245,20 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* Team, kept small */}
+      {/* Faculty leads */}
+      {team.faculty.length > 0 && (
+        <section aria-labelledby="faculty" className="container-x pb-24 sm:pb-32">
+          <Heading id="faculty" title="Faculty leads." />
+          <TeamStrip people={team.faculty.map((m) => toPerson(m, 'Faculty'))} />
+        </section>
+      )}
+
+      {/* Core team */}
       {core.length > 0 && (
         <section aria-labelledby="team" className="container-x pb-24 sm:pb-32">
           <Heading id="team" title="The core team." aside={<TextLink href="/members">All members</TextLink>} />
           <TeamStrip
-            people={core.map((m) => ({
-              image: m.avatar || (m.github ? `https://github.com/${m.github}.png?size=200` : '/logo.jpg'),
-              name: m.name,
-              role: m.role || 'Core member',
-              url: m.github ? `https://github.com/${m.github}` : undefined,
-            }))}
+            people={core.map((m) => toPerson(m, 'Core member'))}
           />
         </section>
       )}

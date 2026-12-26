@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Trash2, UserPlus } from 'lucide-react';
 import { api } from '@/lib/api';
-import type { Admin } from '@/lib/types';
+import type { Admin, AuditEntry } from '@/lib/types';
 import { formatDateTime } from '@/lib/utils';
 import { PageTitle, useAdmin } from '@/components/admin/AdminShell';
 import { Field, useToast } from '@/components/admin/ui';
@@ -11,6 +11,7 @@ import { Field, useToast } from '@/components/admin/ui';
 export default function AccountAdmin() {
   const me = useAdmin();
   const [admins, setAdmins] = useState<Admin[]>([]);
+  const [activity, setActivity] = useState<AuditEntry[]>([]);
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const [busy, setBusy] = useState<'' | 'add' | 'pw'>('');
@@ -19,6 +20,7 @@ export default function AccountAdmin() {
   const load = useCallback(() => api<{ items: Admin[] }>('/admins').then((r) => setAdmins(r.items)), []);
   useEffect(() => {
     load();
+    api<{ items: AuditEntry[] }>('/audit?limit=50').then((r) => setActivity(r.items)).catch(() => {});
   }, [load]);
 
   async function addAdmin(e: React.FormEvent) {
@@ -54,7 +56,7 @@ export default function AccountAdmin() {
     try {
       await api('/auth/password', { method: 'POST', json: { currentPassword: pw.currentPassword, newPassword: pw.newPassword } });
       setPw({ currentPassword: '', newPassword: '', confirm: '' });
-      toast.show('Password changed');
+      toast.show('Password changed. Other devices were signed out.');
     } catch (err) {
       toast.show(err instanceof Error ? err.message : 'Failed', 'error');
     } finally {
@@ -122,6 +124,29 @@ export default function AccountAdmin() {
             {busy === 'pw' && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} Update password
           </button>
         </form>
+
+        <section className="card p-6 lg:col-span-2" aria-labelledby="activity">
+          <h2 id="activity" className="font-semibold">
+            Recent activity
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">Changes and exports made by admins. Kept for a year.</p>
+          {activity.length === 0 ? (
+            <p className="mt-4 text-sm text-faint">Nothing recorded yet.</p>
+          ) : (
+            <ul className="mt-4 max-h-96 divide-y divide-line overflow-y-auto text-sm">
+              {activity.map((a) => (
+                <li key={a._id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2">
+                  <span className="min-w-0 font-mono text-xs break-all">
+                    {a.method} {a.path.replace(/^\/api\//, '')}
+                  </span>
+                  <span className="text-xs text-faint">
+                    {a.adminEmail}, {formatDateTime(a.at)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
       {toast.node}
     </>

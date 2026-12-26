@@ -2,10 +2,14 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { requireAuth } from '../middleware/auth.js';
 import { Application } from '../models/Application.js';
+import { Applicant } from '../models/Applicant.js';
+import { Block } from '../models/Block.js';
 import { getSiteSettings } from '../models/Settings.js';
+import { UNNAMED_DRIVE } from '../services/drives.js';
+import { findBlock, identifiers, matchBlock } from '../services/blocks.js';
 import { emailLayout, escapeHtml, mailConfigured, sendMail } from '../lib/mailer.js';
 import { HttpError, escapeRegex } from '../lib/util.js';
-import { COURSES, EXPORT_COLUMNS, STATUSES, YEARS, toCsv, toExportRow } from '../lib/application.js';
+import { COURSES, DECIDED_STATUSES, EXPORT_COLUMNS, STATUSES, YEARS, isDecided, toCsv, toExportRow } from '../lib/application.js';
 
 export const applicationsRouter = Router();
 applicationsRouter.use(requireAuth);
@@ -39,6 +43,7 @@ function dateOnly(v) {
 
 function buildFilter(q) {
   const filter = {};
+  if (typeof q.drive === 'string' && q.drive) filter.drive = q.drive === UNNAMED_DRIVE ? '' : q.drive;
   if (YEARS.includes(q.year)) filter.year = q.year;
   if (STATUSES.includes(q.status)) filter.status = q.status;
   if (q.entry === 'regular' || q.entry === 'lateral') filter.entryType = q.entry;
@@ -71,8 +76,11 @@ function buildSort(q) {
 
 applicationsRouter.get('/', async (req, res) => {
   const limit = Math.min(Math.max(Number(req.query.limit) || 500, 1), 5000);
-  const items = await Application.find(buildFilter(req.query)).sort(buildSort(req.query)).limit(limit).lean();
-  res.json({ items });
+  const [items, blocks] = await Promise.all([
+    Application.find(buildFilter(req.query)).sort(buildSort(req.query)).limit(limit).lean(),
+    Block.find().lean(),
+  ]);
+  res.json({ items: items.map((a) => ({ ...a, blocked: Boolean(matchBlock(blocks, identifiers(null, [a]))) })) });
 });
 
 /**
@@ -176,7 +184,15 @@ applicationsRouter.get('/:id', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Not found');
   const item = await Application.findById(req.params.id).lean();
   if (!item) throw new HttpError(404, 'Not found');
-  res.json({ item });
+  const [applicant, others] = await Promise.all([
+    Applicant.findById(item.applicant).lean(),
+    // The same person in other drives, also when they used another account.
+    Application.find(
+      { _id: { $ne: item._id }, $or: [{ applicant: item.applicant }, { usn: item.usn }, { phone: item.phone }] },
+      { fullName: 1, email: 1, status: 1, drive: 1, createdAt: 1 },
+    ).sort({ createdAt: -1 }).lean(),
+  ]);
+  res.json({ item, others, block: await findBlock(identifiers(applicant, [item])) });
 });
 
 function validTestDate(value) {
@@ -226,6 +242,29 @@ function decisionEmail(status, app, settings, { reason, testDate }) {
   };
 }
 
+/** Sends the decision email and records the outcome on the application. */
+async function notifyApplicant(app, { reason, testDate, key }) {
+  let result;
+  if (!mailConfigured()) {
+    result = { status: 'not_configured' };
+  } else {
+    try {
+      const mail = decisionEmail(app.status, app, await getSiteSettings(), { reason, testDate });
+      await sendMail({ to: app.email, ...mail, idempotencyKey: key });
+      result = { status: 'sent' };
+    } catch (err) {
+      // The status change stands; surface the delivery failure instead of hiding it.
+      result = { status: 'failed', error: err.message.slice(0, 500) };
+    }
+  }
+  const item = await Application.findOneAndUpdate(
+    { _id: app._id, status: app.status },
+    { $set: { notification: { ...result, at: new Date() } } },
+    { returnDocument: 'after' },
+  );
+  return { item: item || app, notified: result.status, notifyError: result.error ?? null };
+}
+
 applicationsRouter.patch('/:id', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Not found');
   const status = String(req.body?.status ?? '');
@@ -239,38 +278,55 @@ applicationsRouter.patch('/:id', async (req, res) => {
 
   // Conditional write: only the request that actually changes the status sends the email,
   // so a double click or two reviewers cannot mail the applicant twice.
-  const decided = ['accepted', 'rejected'].includes(status);
+  const decided = isDecided(status);
+  const now = new Date();
   const updated = await Application.findOneAndUpdate(
     { _id: req.params.id, status: { $ne: status } },
-    { $set: { status, decidedAt: decided ? new Date() : null, decidedBy: decided ? req.admin.email : '' } },
+    {
+      $set: { status, decidedAt: decided ? now : null, decidedBy: decided ? req.admin.email : '' },
+      $push: { history: { status, reason, testDate: testDate || '', by: req.admin.email, at: now } },
+      $unset: { notification: 1 },
+    },
     { returnDocument: 'after' },
   );
   if (!updated) {
-    const current = await Application.findById(req.params.id).lean();
-    if (!current) throw new HttpError(404, 'Not found');
-    return res.json({ item: current, changed: false, notified: 'not_applicable' });
+    const item = await Application.findById(req.params.id).lean();
+    if (!item) throw new HttpError(404, 'Not found');
+    return res.json({ item, changed: false, notified: 'not_applicable' });
   }
 
-  let notified = 'not_applicable';
-  let notifyError = null;
-  if (decided && notify) {
-    if (!mailConfigured()) {
-      notified = 'not_configured';
-    } else {
-      try {
-        const settings = await getSiteSettings();
-        const mail = decisionEmail(status, updated, settings, { reason, testDate });
-        // One key per application and decision: a retried request is not delivered twice by Resend.
-        await sendMail({ to: updated.email, ...mail, idempotencyKey: `decision-${updated._id}-${status}` });
-        notified = 'sent';
-      } catch (err) {
-        // The status change stands; surface the delivery failure instead of hiding it.
-        notified = 'failed';
-        notifyError = err.message;
-      }
-    }
+  if (!decided) return res.json({ item: updated, changed: true, notified: 'not_applicable', notifyError: null });
+  if (!notify) {
+    updated.notification = { status: 'skipped', at: new Date() };
+    await updated.save();
+    return res.json({ item: updated, changed: true, notified: 'skipped', notifyError: null });
   }
-  res.json({ item: updated, changed: true, notified, notifyError });
+  // One key per decision: a retried request is not delivered twice by Resend.
+  const key = `decision-${updated._id}-${status}-${now.getTime()}`;
+  res.json({ changed: true, ...(await notifyApplicant(updated, { reason, testDate, key })) });
+});
+
+/** Sends the decision email again, with the feedback and test date given at the decision. */
+applicationsRouter.post('/:id/resend-email', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Not found');
+  const now = new Date();
+  // Claim the send first, so a double click sends one email.
+  const app = await Application.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      status: { $in: DECIDED_STATUSES },
+      $nor: [{ 'notification.status': 'sending', 'notification.at': { $gt: new Date(now.getTime() - 60_000) } }],
+    },
+    { $set: { notification: { status: 'sending', at: now } } },
+    { returnDocument: 'after' },
+  );
+  if (!app) {
+    const existing = await Application.findById(req.params.id, { status: 1 }).lean();
+    if (!existing) throw new HttpError(404, 'Not found');
+    throw new HttpError(409, isDecided(existing.status) ? 'The email is already being sent' : 'There is no decision to email yet');
+  }
+  const last = app.history.at(-1);
+  res.json(await notifyApplicant(app, { reason: last?.reason, testDate: last?.testDate, key: `decision-${app._id}-${app.status}-${now.getTime()}` }));
 });
 
 applicationsRouter.delete('/:id', async (req, res) => {
