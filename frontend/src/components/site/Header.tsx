@@ -27,7 +27,7 @@ export function Header({ shortName, recruitmentOpen, github }: { shortName: stri
   }, []);
 
   const active = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
-  const cta = recruitmentOpen ? 'Apply now' : 'My application';
+  const cta = recruitmentOpen ? 'Apply now' : 'Apply';
 
   return (
     <header className="sticky top-0 z-40 px-3 pt-3 sm:px-4">

@@ -43,13 +43,13 @@ export function ContributionsExplorer({ data }: { data: ContributionsOverview })
 
       {tab === 'dashboard' && (
         <div role="tabpanel" id="panel-dashboard" aria-labelledby="tab-dashboard" className="space-y-10">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <BigStat label="Total PRs merged" value={data.totals.prs} icon={GitMerge} />
             <BigStat label="Total orgs" value={data.totals.orgs} icon={Building2} />
             <BigStat label="Total contributors" value={data.totals.contributors} icon={Users} />
           </div>
 
-          <div className="grid gap-8 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
             <div>
               <ListHeader title="Top Organizations" onAll={() => setTab('organizations')} />
               <div className="space-y-3">
@@ -81,7 +81,7 @@ export function ContributionsExplorer({ data }: { data: ContributionsOverview })
                   <a key={o.login} href={o.url} target="_blank" rel="noreferrer" className="card card-hover group flex flex-col items-center p-5 text-center">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={o.avatarUrl} alt="" loading="lazy" className="size-14 rounded-2xl bg-white ring-1 ring-line" />
-                    <p className="mt-3 truncate font-medium group-hover:text-brand">{o.name}</p>
+                    <p className="mt-3 w-full truncate font-medium group-hover:text-brand">{o.name}</p>
                     <p className="text-xs text-faint">
                       {o.prCount} PR{o.prCount === 1 ? '' : 's'}
                       {o.followers ? ` - ${compact(o.followers)} followers` : ''}
@@ -271,7 +271,7 @@ function Searchable<T>({ items, placeholder, keyOf, match, render, empty }: { it
         <input className="input rounded-full pl-10" placeholder={placeholder} aria-label={placeholder} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {filtered.length ? (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {filtered.slice(0, limit).map((i) => (
             <div key={keyOf(i)}>{render(i)}</div>
           ))}

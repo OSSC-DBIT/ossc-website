@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, LogOut, PencilLine, ShieldCheck, Trash2 } from 'lucide-react';
 import { ApiError, api } from '@/lib/api';
-import type { Application, ApplicantSession, ApplyOptions, OAuthProvider } from '@/lib/types';
+import type { Application, ApplicantSession, ApplyOptions, DriveKind, OAuthProvider } from '@/lib/types';
 import { cn, formatDateTime, safeHref } from '@/lib/utils';
 import { ApplicationForm } from './ApplicationForm';
 import { ConnectedAccounts } from './ConnectedAccounts';
@@ -19,7 +19,12 @@ export const STATUS_LABEL: Record<Application['status'], string> = {
   rejected: 'Not selected this drive',
 };
 
+// Survives the round trip to the sign-in provider.
+const KIND_KEY = 'ossc-apply-kind';
+const asKind = (v: string | null): DriveKind | undefined => (v === 'members' || v === 'core' ? v : undefined);
+
 export function ApplyFlow() {
+  const [kind, setKind] = useState<DriveKind | null>(null);
   const [options, setOptions] = useState<ApplyOptions | null>(null);
   const [step, setStep] = useState<Step>('loading');
   const [session, setSession] = useState<ApplicantSession | null>(null);
@@ -30,9 +35,10 @@ export function ApplyFlow() {
   const [whatsapp, setWhatsapp] = useState('');
   const email = session?.email ?? '';
 
-  const loadMine = useCallback(async () => {
+  const loadMine = useCallback(async (wanted?: DriveKind) => {
     try {
-      const res = await api<ApplicantSession>('/apply/mine');
+      const res = await api<ApplicantSession>(`/apply/mine${wanted ? `?kind=${wanted}` : ''}`);
+      setKind(res.kind);
       setSession(res);
       setApplication(res.application);
       setStep(res.application ? 'status' : 'form');
@@ -56,12 +62,32 @@ export function ApplyFlow() {
           : `${label} connected.`,
       );
     }
+    const asked = asKind(params.get('kind')) ?? asKind(sessionStorage.getItem(KIND_KEY));
     if (code || linked) window.history.replaceState(null, '', window.location.pathname);
     api<ApplyOptions>('/apply/options')
-      .then(setOptions)
+      .then((o) => {
+        setOptions(o);
+        // A link or an earlier choice may name a drive that has ended since.
+        const wanted = o.drives.some((d) => d.kind === asked) ? asked : undefined;
+        if (wanted) sessionStorage.setItem(KIND_KEY, wanted);
+        else sessionStorage.removeItem(KIND_KEY);
+        setKind(wanted ?? o.drives.find((d) => d.window.open)?.kind ?? 'members');
+        return loadMine(wanted);
+      })
       .catch(() => setError('Could not load the application form. Try again shortly.'));
-    loadMine();
   }, [loadMine]);
+
+  async function choose(next: DriveKind) {
+    if (next === kind) return;
+    sessionStorage.setItem(KIND_KEY, next);
+    setKind(next);
+    setError('');
+    setNotice('');
+    if (step === 'signin') return;
+    setApplication(null);
+    setStep('loading');
+    await loadMine(next);
+  }
 
   async function signOut() {
     await api('/apply/logout', { method: 'POST' }).catch(() => {});
@@ -86,9 +112,9 @@ export function ApplyFlow() {
     if (!confirm(`Withdraw your application? This deletes it permanently.${warning}`)) return;
     setBusy(true);
     try {
-      await api('/apply/mine', { method: 'DELETE' });
+      await api(`/apply/mine?kind=${kind}`, { method: 'DELETE' });
       setApplication(null);
-      await loadMine();
+      await loadMine(kind ?? undefined);
       setNotice('Your application was withdrawn.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not withdraw');
@@ -97,14 +123,38 @@ export function ApplyFlow() {
     }
   }
 
-  const win = options?.window;
-  const core = options?.kind === 'core';
+  const slot = options?.drives.find((d) => d.kind === kind);
+  const win = slot?.window;
+  const core = kind === 'core';
+  // Drives to choose from: the open ones, and those this person already applied in.
+  const choices = options?.drives.filter((d) => d.window.open || session?.applied.includes(d.kind)) ?? [];
   const statusText = (a: Pick<Application, 'status' | 'kind'>) => (a.status === 'shortlisted' && a.kind === 'core' ? 'Accepted for the interview' : STATUS_LABEL[a.status]);
   const decided = application && ['shortlisted', 'accepted', 'rejected'].includes(application.status);
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
       <div className="min-w-0">
+        {choices.length > 1 && step !== 'loading' && (
+          <div role="group" aria-label="What are you applying for?" className="mb-6 grid gap-3 sm:grid-cols-2">
+            {choices.map((d) => (
+              <button
+                key={d.kind}
+                type="button"
+                aria-pressed={d.kind === kind}
+                onClick={() => choose(d.kind)}
+                className={cn('rounded-xl border p-4 text-left transition-colors', d.kind === kind ? 'border-brand/60 bg-brand/10' : 'border-line hover:border-line-strong')}
+              >
+                <span className="flex items-center justify-between gap-2 font-medium">
+                  {d.kind === 'core' ? 'Core team' : 'Join the club'}
+                  {session?.applied.includes(d.kind) && <span className="chip">Applied</span>}
+                </span>
+                <span className="mt-1 block text-sm text-muted-foreground">
+                  {d.kind === 'core' ? 'Take a position and help run the club.' : 'Become a member, from any branch or year.'}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         {win && !win.open && step !== 'status' && (
           <div className="card mb-6 border-brand/30 p-5">
             <p className="font-medium">Applications are closed</p>
@@ -142,15 +192,7 @@ export function ApplyFlow() {
               <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading sign-in options" />
             )}
             <p className="mt-6 text-xs text-faint">
-              One application per person. Accounts with the same verified email are linked automatically, and you can connect GitHub or LinkedIn after signing in. By signing in you agree to the{' '}
-              <a href="/terms" className="text-brand hover:underline">
-                Terms
-              </a>{' '}
-              and{' '}
-              <a href="/privacy" className="text-brand hover:underline">
-                Privacy Policy
-              </a>
-              .
+              One application per person and drive. Accounts with the same verified email are linked automatically, and you can connect GitHub or LinkedIn after signing in.
             </p>
           </div>
         )}
@@ -212,7 +254,7 @@ export function ApplyFlow() {
           </div>
         )}
 
-        {step === 'form' && options && (
+        {step === 'form' && options && slot && (
           session?.blocked ? (
             <div className="card p-6 text-sm text-muted-foreground">You cannot apply at the moment. Contact the core team if you think this is a mistake.</div>
           ) : session?.locked === 'accepted' ? (
@@ -223,7 +265,8 @@ export function ApplyFlow() {
             </div>
           ) : win?.open ? (
             <ApplicationForm
-              options={options}
+              key={slot.kind}
+              options={{ ...options, kind: slot.kind, positions: slot.positions }}
               email={email}
               initial={application}
               identities={session?.identities ?? []}
@@ -231,6 +274,7 @@ export function ApplyFlow() {
               onCancel={application ? () => setStep('status') : undefined}
               onSaved={(app, link) => {
                 setApplication(app);
+                setSession((prev) => prev && { ...prev, applied: [...new Set([...prev.applied, slot.kind])] });
                 setWhatsapp(link);
                 setNotice('');
                 setStep('done');

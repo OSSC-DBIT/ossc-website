@@ -22,8 +22,8 @@ On a phone, open the menu with the button at the top right. Tables become cards 
 ## Recruitment drive
 
 1. **Drives > Start a new drive**: give it a name. Earlier applications are kept, and everyone who was not selected can apply again. Then in **Site content > Recruitment** switch applications on and, optionally, set the closing time (IST). The home page and `/apply` show the state immediately.
-   Choose **Core team** instead of **New members** to recruit for core team positions: the form then asks for a position and past work, current members can apply, and the emails talk about an interview. One drive is open at a time.
-2. Applicants sign in with Google, GitHub or LinkedIn, connect GitHub and/or LinkedIn (at least one is required), fill in the form, accept the Privacy Policy and Terms, complete the captcha and submit. They can edit until a reviewer decides, and withdraw at any time.
+   Choose **Core team** instead of **New members** to recruit for core team positions: the form then asks for a position and past work, current members can apply, and the emails talk about an interview. A members drive and a core team drive can run at the same time: each has its own switch and closing time, and people can apply to both. Starting a drive ends the current one of the same kind; **End drive** ends the core team one.
+2. Applicants accept the Terms and Privacy Policy, sign in with Google, GitHub or LinkedIn, connect GitHub and/or LinkedIn (at least one is required), fill in the form, accept the Privacy Policy and Terms, complete the captcha and submit. They can edit until a reviewer decides, and withdraw at any time.
 3. **Applications**: filter by year, branch, section, entry type, profiles, languages, coding profiles and dates. Open an application to read it.
 4. Set the status to **Under review** while you shortlist. Each decision sends one email:
    - **Accepted (test)**: they can write the screening test, with the date, time, venue and note you enter. The details stay filled in for the next person.
@@ -42,7 +42,7 @@ Rules enforced on every application (ported from the previous club site): VTU US
 
 ## Mail
 
-**Mail** sends a message to applicants (by drive and status), people who signed in but never applied, all admins, or typed addresses. Core members have no email address on the site, so type theirs.
+**Mail** sends a message to applicants (by drive and status), people who signed in but never applied, all admins, or **Any email address**: anyone, also people who never used the site. Core members have no email address on the site, so type theirs.
 
 - `{name}` becomes the person's first name. Use **Preview** and **Send test** first.
 - Everyone gets a separate email. Sending runs in the background, about two a second, and continues after a restart.
@@ -72,6 +72,7 @@ The page shows merged pull requests by club members to public repositories owned
 - **What we work on**: the tracks. Each track's tags scroll across the row on hover.
 - **Achievements**: entries from Site content > Achievements (title, description, date, link) come first, followed by automatic milestones for the organizations members have contributed to.
 - **The core team**: every core member. Faculty have their own **Faculty leads** block above it.
+- **Club projects**: projects marked **Featured on home page**, up to six. In **Projects > Add from GitHub**, turn a repository of the organization into a club project with one click, with or without the home page.
 - **Events**: the next three upcoming events, or an empty state with the Discord link.
 
 Changes appear on the next page load; there is no publish step.

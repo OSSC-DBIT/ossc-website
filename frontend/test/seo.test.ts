@@ -25,6 +25,9 @@ describe('seo', () => {
     expect(organizationLd(s)['@graph'][0]).toHaveProperty('sameAs', ['https://github.com/OSSC-DBIT', 'https://blog.ossc-dbit.org.in']);
     expect(eventLd(event, s.college).image).toEqual(['https://ossc-dbit.org.in/banner.jpg']);
   });
+  it('survives a malformed registration link', () => {
+    expect(JSON.stringify(eventLd({ ...event, registrationUrl: 'https://[bad' }, s.college))).toContain('Git 101');
+  });
   it('lists events in llms.txt', () => {
     expect(llmsText(s, buildFaqs(s, true), [event])).toContain('[Git 101](https://ossc-dbit.org.in/events/git-101): 2027-02-01');
   });

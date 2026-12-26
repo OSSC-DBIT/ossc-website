@@ -146,8 +146,12 @@ describe('core team drives', () => {
 
     expect((await admin.post('/api/drives').send({ name: 'Core 2027', kind: 'core' })).status).toBe(400);
     const started = await admin.post('/api/drives').send({ name: 'Core 2027', kind: 'core', positions: ['Web lead', 'Web lead', 'DSA lead'] });
-    expect(started.body.items[0]).toMatchObject({ kind: 'core', positions: ['Web lead', 'DSA lead'] });
-    expect((await request(app).get('/api/apply/options')).body).toMatchObject({ kind: 'core', positions: ['Web lead', 'DSA lead'] });
+    expect(started.body.items.find((d) => d.kind === 'core')).toMatchObject({ current: true, positions: ['Web lead', 'DSA lead'] });
+    expect((await request(app).get('/api/apply/options')).body.drives[1]).toMatchObject({ kind: 'core', positions: ['Web lead', 'DSA lead'] });
+    const site = (await admin.get('/api/settings')).body.settings;
+    site.recruitment.open = false;
+    site.coreRecruitment.open = true;
+    await admin.put('/api/settings').send(site);
 
     expect((await student.get('/api/apply/mine')).body).toMatchObject({ locked: null, application: null });
     expect((await student.post('/api/apply').send(FORM)).body.fields).toHaveProperty('position');
@@ -167,7 +171,7 @@ describe('core team drives', () => {
     const { settings } = (await admin.get('/api/settings')).body;
     await admin.put('/api/settings').send({ ...settings, recruitment: { ...settings.recruitment, kind: 'members', positions: [] } });
     const renamed = await admin.post('/api/drives/rename').send({ from: 'Core 2027', to: 'Core 2027', positions: ['AI lead'] });
-    expect(renamed.body.items[0]).toMatchObject({ kind: 'core', positions: ['AI lead'] });
+    expect(renamed.body.items.find((d) => d.name === 'Core 2027')).toMatchObject({ kind: 'core', positions: ['AI lead'] });
     const next = await admin.post('/api/drives').send({ name: '2028' });
     expect(next.body.items.map((d) => [d.name, d.kind])).toEqual(expect.arrayContaining([['2028', 'members'], ['Core 2027', 'core']]));
     expect((await student.get('/api/apply/mine')).body.locked).toBe('accepted');

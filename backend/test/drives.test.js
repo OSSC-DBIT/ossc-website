@@ -128,3 +128,91 @@ describe('blocking', () => {
     expect((await request(app).get('/api/blocks')).status).toBe(401);
   });
 });
+
+describe('a members drive and a core team drive at the same time', () => {
+  const CORE = { ...FORM, kind: 'core', position: 'Events', experience: 'I organised two college events last year.' };
+  const open = async (admin, slots) => {
+    const { settings } = (await admin.get('/api/settings')).body;
+    for (const [slot, value] of Object.entries(slots)) settings[slot].open = value;
+    return (await admin.put('/api/settings').send(settings)).body.settings;
+  };
+  const both = async () => {
+    const admin = await adminAgent();
+    await admin.post('/api/drives').send({ name: 'Members 27' });
+    await admin.post('/api/drives').send({ name: 'Core 27', kind: 'core', positions: ['Events'] });
+    await open(admin, { recruitment: true, coreRecruitment: true });
+    return admin;
+  };
+
+  it('keeps both current, and one person can apply to each', async () => {
+    const admin = await both();
+    const items = (await admin.get('/api/drives')).body.items;
+    expect(items.map((d) => [d.name, d.kind, d.current, d.open]).sort()).toEqual([['Core 27', 'core', true, true], ['Members 27', 'members', true, true]]);
+    expect((await request(app).get('/api/apply/options')).body.drives.map((d) => [d.kind, d.window.open, d.positions])).toEqual([['members', true, []], ['core', true, ['Events']]]);
+
+    const student = await applicant('a@example.com');
+    expect((await student.post('/api/apply').send({ ...FORM, kind: 'members' })).body.application).toMatchObject({ drive: 'Members 27', kind: 'members' });
+    expect((await student.post('/api/apply').send(CORE)).body.application).toMatchObject({ drive: 'Core 27', kind: 'core', position: 'Events' });
+    const mine = (await student.get('/api/apply/mine?kind=core')).body;
+    expect(mine).toMatchObject({ kind: 'core', application: { drive: 'Core 27' }, past: [] });
+    expect(mine.applied.sort()).toEqual(['core', 'members']);
+    expect((await student.get('/api/apply/mine')).body.application.drive).toBe('Members 27');
+    expect((await student.get('/api/apply/mine?kind=x')).status).toBe(400);
+  });
+
+  it('opens and closes each on its own', async () => {
+    const admin = await both();
+    await open(admin, { coreRecruitment: false });
+    const student = await applicant('a@example.com');
+    expect((await student.post('/api/apply').send(CORE)).status).toBe(403);
+    expect((await student.post('/api/apply').send({ ...FORM, kind: 'members' })).status).toBe(201);
+    await open(admin, { recruitment: false, coreRecruitment: true });
+    expect((await student.get('/api/apply/mine')).body.kind).toBe('core');
+    expect((await student.post('/api/apply').send(CORE)).status).toBe(201);
+  });
+
+  it('remembers a withdrawn decision in each drive', async () => {
+    const admin = await both();
+    const student = await applicant('a@example.com');
+    for (const form of [{ ...FORM, kind: 'members' }, CORE]) {
+      const { _id } = (await student.post('/api/apply').send(form)).body.application;
+      await Application.updateOne({ _id }, { $set: { status: 'rejected' } });
+      expect((await student.delete(`/api/apply/mine?kind=${form.kind}`)).status).toBe(204);
+    }
+    await admin.post('/api/drives/rename').send({ from: 'Members 27', to: 'Members 2027' });
+    expect((await student.post('/api/apply').send({ ...FORM, kind: 'members' })).status).toBe(409);
+    expect((await student.post('/api/apply').send(CORE)).status).toBe(409);
+  });
+
+  it('ends one without touching the other', async () => {
+    const admin = await both();
+    const student = await applicant('a@example.com');
+    await student.post('/api/apply').send(CORE);
+    await student.post('/api/apply').send({ ...FORM, kind: 'members' });
+    expect((await admin.post('/api/drives/purge').send({ name: 'Core 27' })).status).toBe(400);
+    const items = (await admin.post('/api/drives/end-core')).body.items;
+    expect(items.map((d) => [d.name, d.current, d.total])).toEqual([['Members 27', true, 1], ['Core 27', false, 1]]);
+    expect((await admin.post('/api/drives/end-core')).status).toBe(404);
+    expect((await open(admin, { coreRecruitment: true })).coreRecruitment.open).toBe(false);
+    expect((await student.get('/api/apply/mine?kind=core')).body).toMatchObject({ application: null, past: [{ drive: 'Core 27' }] });
+    expect((await request(app).get('/api/apply/options')).body.drives).toHaveLength(1);
+  });
+
+  it('upgrades a site whose single drive was a core team one', async () => {
+    await Settings.updateOne({ key: 'site' }, { $set: { data: { ...DEFAULT_SETTINGS, coreRecruitment: undefined, recruitment: { open: true, closesAt: '', closedMessage: 'x', drive: 'Core 26', kind: 'core', positions: ['Events'] } } } });
+    const { settings } = (await request(app).get('/api/settings')).body;
+    expect(settings.recruitment).toMatchObject({ open: false, drive: '', kind: 'members' });
+    expect(settings.coreRecruitment).toMatchObject({ open: true, drive: 'Core 26', kind: 'core', positions: ['Events'] });
+  });
+});
+
+describe('consent at sign-in', () => {
+  it('is required, and stored with the applicant', async () => {
+    const res = await request(app).get('/api/apply/oauth/google/start');
+    expect(res.headers.location).toBe('/apply?error=consent_required');
+    await applicant('a@example.com');
+    const saved = await mongoose.connection.collection('applicants').findOne({ primaryEmail: 'a@example.com' });
+    expect(saved.consent.version).toBeTruthy();
+    expect(saved.consent.acceptedAt).toBeInstanceOf(Date);
+  });
+});

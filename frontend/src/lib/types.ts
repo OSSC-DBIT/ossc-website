@@ -22,7 +22,9 @@ export interface SiteSettings {
   hours: string;
   email: string;
   links: Links;
-  recruitment: { open: boolean; closesAt: string; closedMessage: string; drive: string; kind: DriveKind; positions: string[] };
+  recruitment: Recruitment;
+  /** The core team drive; `drive` is empty when there is none. */
+  coreRecruitment: Recruitment;
   stats: { value: string; label: string }[];
   domains: { title: string; description: string; tags: string[] }[];
   highlights: { title: string; description: string }[];
@@ -157,6 +159,15 @@ export interface GithubOverview {
 /** 'members': joining the club. 'core': applying for the core team. */
 export type DriveKind = 'members' | 'core';
 
+export interface Recruitment {
+  open: boolean;
+  closesAt: string;
+  closedMessage: string;
+  drive: string;
+  kind: DriveKind;
+  positions: string[];
+}
+
 /** 'shortlisted' is shown as "Accepted" (may write the test), 'accepted' as "Selected" (in the club). */
 export type ApplicationStatus = 'pending' | 'under_review' | 'shortlisted' | 'accepted' | 'rejected';
 
@@ -213,6 +224,10 @@ export interface ApplicantSession {
   email: string;
   name: string;
   identities: LinkedIdentity[];
+  /** The drive `application` and `locked` are about. */
+  kind: DriveKind;
+  /** Current drives this person has applied in. */
+  applied: DriveKind[];
   application: Application | null;
   /** Set when a decision blocks submitting in the current drive. */
   locked: 'shortlisted' | 'accepted' | 'rejected' | null;
@@ -234,12 +249,17 @@ export interface BlockEntry {
   createdAt: string;
 }
 
-export interface ApplyOptions {
-  window: { open: boolean; closesAt: string | null; message: string };
-  providers: OAuthProvider[];
-  profileProviders: OAuthProvider[];
+export interface ApplyDrive {
   kind: DriveKind;
   positions: string[];
+  window: { open: boolean; closesAt: string | null; message: string };
+}
+
+export interface ApplyOptions {
+  /** The members drive, and the core team one when there is one. */
+  drives: ApplyDrive[];
+  providers: OAuthProvider[];
+  profileProviders: OAuthProvider[];
   policyVersion: string;
   years: string[];
   courses: string[];

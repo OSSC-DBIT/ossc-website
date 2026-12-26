@@ -51,7 +51,7 @@ export default async function PrivacyPage() {
             you connected. For core team drives, also the position you apply for and what you have done.
           </li>
           <li>
-            <strong>Consent:</strong> the date and version of this policy and the Terms when you accepted them.
+            <strong>Consent:</strong> the date and version of this policy and the Terms when you accepted them, at sign-in and with each application.
           </li>
           <li>
             <strong>Technical:</strong> session cookies needed to keep you signed in, and short-lived request counters (by IP address) used
@@ -63,7 +63,7 @@ export default async function PrivacyPage() {
       <section>
         <h2>3. How we use it</h2>
         <ul>
-          <li>To identify you, link your accounts to one application, and prevent duplicate or automated applications.</li>
+          <li>To identify you, link your accounts to your applications, and prevent duplicate or automated applications.</li>
           <li>To review your application for the recruitment drive and email you the decision.</li>
           <li>To email you about recruitment and club activities. We keep a record of these emails for a year.</li>
           <li>To run the admin panel used by the core team (application review, status updates, CSV export).</li>
@@ -105,7 +105,7 @@ export default async function PrivacyPage() {
 
       <section>
         <h2>7. Changes</h2>
-        <p>Material changes are announced on Discord before they take effect, and you will be asked to accept them again when you next save your application.</p>
+        <p>Material changes are announced on Discord before they take effect, and you will be asked to accept them again when you next sign in.</p>
       </section>
     </LegalPage>
   );

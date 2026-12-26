@@ -176,14 +176,27 @@ export default function MailAdmin() {
 
         <aside className="space-y-6">
           <section className="card space-y-4 p-5" aria-label="Recipients">
-            <Field label="Send to" htmlFor="m-type">
+            <div role="group" aria-label="Send to" className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['A group', type !== 'emails', () => type === 'emails' && setType('applicants')],
+                  ['Any email address', type === 'emails', () => setType('emails')],
+                ] as const
+              ).map(([label, on, pick]) => (
+                <button key={label} type="button" aria-pressed={on} onClick={pick} className={cn('rounded-xl border px-3 py-2 text-sm', on ? 'border-brand/60 bg-brand/10' : 'border-line text-muted-foreground')}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {type !== 'emails' && (
+            <Field label="Group" htmlFor="m-type">
               <select id="m-type" className="input" value={type} onChange={(e) => setType(e.target.value as AudienceType)}>
                 <option value="applicants">Applicants</option>
                 <option value="not_applied">Signed in, never applied</option>
                 <option value="admins">All admins</option>
-                <option value="emails">Typed addresses</option>
               </select>
             </Field>
+            )}
             {type === 'applicants' && (
               <>
                 <Field label="Drive" htmlFor="m-drive">
@@ -216,7 +229,7 @@ export default function MailAdmin() {
               </>
             )}
             {type === 'emails' && (
-              <Field label="Email addresses" htmlFor="m-emails" hint="Separate with commas, spaces or new lines. For core members, type their addresses here.">
+              <Field label="Email addresses" htmlFor="m-emails" hint="Anyone, also people who never used this site. For several, separate with commas, spaces or new lines.">
                 <textarea id="m-emails" rows={5} className="input" value={emails} onChange={(e) => setEmails(e.target.value)} />
               </Field>
             )}

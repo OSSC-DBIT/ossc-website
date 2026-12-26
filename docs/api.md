@@ -55,7 +55,8 @@ Write requests (`POST`, `PUT`, `PATCH`, `DELETE`) must come from the site's own 
 | GET | `/api/applications/export` | CSV (same filters). |
 | GET, PATCH, DELETE | `/api/applications/:id` | Read, set status (sends the decision email), delete. `shortlisted` means accepted for the test (with `nextTestDate`, `testTime`, `testVenue`, `reason`), `accepted` means selected. |
 | POST | `/api/applications/:id/resend-email` | Send the decision email again. |
-| GET, POST | `/api/drives` | List drives with statistics; start a new one with `{ name, kind, positions }` (`kind`: `members` or `core`). |
+| GET, POST | `/api/drives` | List drives with statistics; start a new one with `{ name, kind, positions }` (`kind`: `members` or `core`). One of each kind can be current; the apply endpoints take `kind` to choose. |
+| POST | `/api/drives/end-core` | End the core team drive without starting another. |
 | POST | `/api/drives/rename` | `{ from, to, positions }` (`positions` for core team drives). |
 | POST | `/api/drives/purge` | `{ name }`: delete a past drive's applications, keeping its statistics. |
 | GET, POST | `/api/blocks` | List blocks; block by `applicationId`, `applicantId`, or `email`, `usn`, `phone`, `github`. |
