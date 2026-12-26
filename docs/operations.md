@@ -9,12 +9,15 @@ Everything on the public site is managed from the admin panel at `/admin`. Sign 
 | **Dashboard** | Counts of applications, events, members and projects; system status (recruitment, sign-in providers, email, captcha, Redis, GitHub); upcoming events and latest applications. |
 | **Insights** | Charts for applications per day, status, years, branches, languages, connected profiles and coding profiles. Every chart follows the filters. |
 | **Applications** | Review applications, filter, export CSV, set status. |
+| **Drives** | Start, rename and end recruitment drives, compare their numbers, export or delete past applications. |
+| **Blocked** | People who cannot apply. |
+| **Mail** | Write to applicants, admins or any email address, and see what was sent. |
 | **Sign-ins** | Everyone who signed in on `/apply`, including people who never submitted. Export, delete one person's data, or purge sign-ins without an application. |
 | **Contributors** | GitHub users tracked for the OSS page. Hide or show people, add extra users, start a sync. |
 | **Events** | Create and edit events (date, place, online/offline, registration link, cover image). |
 | **Members** | People on the Members page: photo, name, role, group, GitHub, LinkedIn, website, bio. |
-| **Projects** | Curated club projects shown on the OSS page. |
-| **Site content** | Club name, hero, about, mission, vision, stats, tracks, FAQ, achievements, social links, recruitment window. |
+| **Projects** | Club projects on the OSS page. Add them from GitHub with one click, and mark the ones for the home page. |
+| **Site content** | Club name, hero, about, mission, vision, stats, tracks, FAQ, achievements, social links, and the switch and closing time of each drive. |
 | **Admins & account** | Connect Google, GitHub or LinkedIn for sign-in, change your password (signs out your other devices), add or remove admins, see recent admin activity. |
 
 On a phone, open the menu with the button at the top right. Tables become cards on small screens.

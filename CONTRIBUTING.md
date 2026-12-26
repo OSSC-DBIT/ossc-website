@@ -26,17 +26,20 @@ You need Node.js 24 and Docker (or a local MongoDB).
 ## Workflow
 
 1. Fork the repository (members of the org can create a branch directly).
-2. Create a branch from `main`: `git checkout -b fix/members-card-overflow`.
+2. Create a branch from `dev`: `git switch dev && git pull && git switch -c fix/members-card-overflow`.
 3. Make your change. Keep each pull request focused on one thing.
 4. Run the checks below. All must pass.
-5. Open a pull request against `main`. Fill in what changed, why, and how you tested it. Add before/after screenshots for UI changes (desktop and a 390px phone width).
+5. Open a pull request against `dev`. Fill in what changed, why, and how you tested it. Add before/after screenshots for UI changes (desktop and a 390px phone width).
 
-Nobody pushes directly to `main`. A core member reviews and merges.
+Nobody pushes directly to `dev` or `main`. A core member reviews and merges.
+
+Merging to `dev` deploys [staging](https://ossc-staging.ossc-dbit.org.in). After checking it there, a core member opens a pull request from `dev` to `main`, which deploys the live site. Add a line to [CHANGELOG.md](CHANGELOG.md) for anything visitors or admins will notice.
 
 ### Checks
 
 ```sh
-cd backend && npm test               # unit and API tests (in-memory MongoDB)
+cd backend && npm run lint && npm test    # ESLint; unit and API tests (in-memory MongoDB)
+cd frontend && npm run lint && npm test   # ESLint; helper tests
 cd frontend && npm run typecheck     # TypeScript
 cd frontend && npm run build         # production build
 ```

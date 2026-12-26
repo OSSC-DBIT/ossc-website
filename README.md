@@ -3,7 +3,7 @@
 Website and admin panel of the **OpenSource Students Club (OSSC)**, Department of Computer Science and Engineering, Don Bosco Institute of Technology, Bangalore.
 
 - **Public site**: home, events, open source (members' merged pull requests to GitHub organizations), members, recruitment, privacy policy and terms.
-- **Admin panel** at `/admin`: applications review with filters and charts, sign-ins, contributors, events, members, projects, site content and admins. Works on phones.
+- **Admin panel** at `/admin`: applications, drives, mail, sign-ins, blocked people, contributors, events, members, projects, site content and admins. Works on phones.
 - **Self-hosted** with Docker Compose: nginx, Next.js, Express, MongoDB and Redis. No third-party captcha or analytics.
 
 ```
@@ -15,9 +15,13 @@ browser -> nginx :80 -> /api, /uploads -> backend (Express) :4000 -> MongoDB, Re
 
 - Applicant sign-in with Google, GitHub or LinkedIn, with accounts linked by verified email. GitHub and LinkedIn on an application come only from connected accounts.
 - Recruitment form with VTU USN validation, a self-hosted proof-of-work captcha, a honeypot field, and recorded consent to the Privacy Policy and Terms.
-- Review workflow with filters, CSV export (formula-safe), insights charts, and one decision email per applicant through Resend, with SMTP as the fallback.
+- Recruitment drives for new members and for the core team, which can run at the same time. Past drives keep their applications and statistics.
+- Review workflow with filters, CSV export (formula-safe), insights charts, blocking, and decision emails through Resend, with SMTP as the fallback.
+- Mail from the admin panel to applicants, admins or any address.
 - OSS page built from a scheduled sync of members' merged pull requests to **public** repositories owned by GitHub **organizations** (no private or personal-account repositories).
 - All site content (hero, about, tracks, stats, FAQ, achievements, links, recruitment window) edited live from the admin panel.
+- Made to be found: sitemap, structured data, a home page FAQ, and `llms.txt` for AI assistants.
+- Automatic deploys: `dev` to staging, `main` to production, with backups and rollback.
 - Design system on shadcn/ui and React Bits in the club's aubergine and orange, mobile first, readable without JavaScript and with reduced motion.
 
 ## Quick start
@@ -35,11 +39,20 @@ docker compose ps        # every service should be healthy
 
 Open http://localhost and sign in at http://localhost/admin.
 
+## Live sites
+
+| Branch | Site |
+| --- | --- |
+| `main` | https://ossc-dbit.org.in |
+| `dev` | https://ossc-staging.ossc-dbit.org.in |
+
+Merging to a branch deploys it: see [automatic deploys](docs/deployment.md#11-automatic-deploys-cicd).
+
 ## Documentation
 
 | Guide | For |
 | --- | --- |
-| [Deploying on your own server](docs/deployment.md) | Fresh Linux server to a running site: Docker, firewall, `.env`, backups, updates, logs |
+| [Deploying on your own server](docs/deployment.md) | Fresh Linux server to a running site: Docker, firewall, `.env`, backups, updates, logs, automatic deploys |
 | [Domain and HTTPS](docs/domain.md) | Pointing an existing domain at the server, TLS with Caddy, certbot or Cloudflare, OAuth callbacks, moving off ngrok |
 | [Configuration](docs/configuration.md) | Every environment variable: GitHub, OAuth providers, Resend and SMTP, captcha, optional services |
 | [Admin guide](docs/operations.md) | Running a recruitment drive, managing members, the OSS page and site content, privacy duties |
@@ -48,6 +61,7 @@ Open http://localhost and sign in at http://localhost/admin.
 | [Development](docs/development.md) | Local setup, tests, end-to-end test, screenshot tooling, adding features |
 | [Design system](docs/design.md) | Colours, type, components and UI rules |
 | [Troubleshooting](docs/troubleshooting.md) | Common problems and fixes |
+| [Changelog](CHANGELOG.md) | What changed in each release |
 
 ## Tech stack
 

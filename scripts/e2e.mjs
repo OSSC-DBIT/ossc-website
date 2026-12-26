@@ -50,7 +50,7 @@ if (phase === 'one') {
     check(`GET ${p} via nginx`, r.status === 200, String(r.status));
   }
   const home = await pub('/');
-  check('home renders club content from DB', typeof home.body === 'string' && home.body.includes('Engineering beyond the classroom') && home.body.includes('Data Structures'));
+  check('home renders club content from DB', typeof home.body === 'string' && home.body.includes('Engineering beyond the classroom') && home.body.includes('Linux and systems'));
   const health = await pub('/api/health');
   check('health: mongo and redis up', health.body.db === 'up' && health.body.redis === 'up', JSON.stringify(health.body));
   check('nginx security headers', health.headers.get('x-content-type-options') === 'nosniff' && !String(health.headers.get('server')).match(/\d/));
@@ -111,7 +111,7 @@ if (phase === 'one') {
   const opts = (await pub('/api/apply/options')).body;
   check('sign-in providers advertised', opts.providers?.length > 0, opts.providers?.join(','));
   for (const p of opts.providers || []) {
-    const r = await pub(`/api/apply/oauth/${p}/start`);
+    const r = await pub(`/api/apply/oauth/${p}/start?consent=1`);
     const loc = r.headers.get('location') ? new URL(r.headers.get('location')) : null;
     check(
       `${p}: start redirects to provider with our callback`,
@@ -165,7 +165,7 @@ if (phase === 'one' || phase === 'two') {
   const now = new Date();
   const start = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
   const yy = String((start - 3) % 100).padStart(2, '0');
-  const FORM = { consent: true, fullName: 'E2E Student', year: '4th', section: 'A', course: 'CSE', usn: `1DB${yy}CS999`, phone: '9876500000', githubHandle: 'typed-ignored', about: 'End to end test application, please ignore.' };
+  const FORM = { kind: 'members', consent: true, fullName: 'E2E Student', year: '4th', section: 'A', course: 'CSE', usn: `1DB${yy}CS999`, phone: '9876500000', githubHandle: 'typed-ignored', about: 'End to end test application, please ignore.' };
   const noConsent = await sget('/api/apply', { method: 'POST', json: { ...FORM, consent: false, captcha: await solveCaptcha(sget) } });
   check('submit without consent refused', noConsent.status === 400 && Boolean(noConsent.body.fields?.consent));
   const noCaptcha = await sget('/api/apply', { method: 'POST', json: FORM });
@@ -191,7 +191,7 @@ if (phase === 'one' || phase === 'two') {
   const dec = await admin(`/api/applications/${list.body.items[0]._id}`, { method: 'PATCH', json: { status: 'accepted' } });
   check('admin accepts, decision email sent', dec.body.changed === true && dec.body.notified === 'sent', dec.body.notified);
   const decisionMail = await latestMailTo('e2e.student@example.com');
-  check('decision email received', /You are in/.test(decisionMail?.Subject || ''), decisionMail?.Subject);
+  check('decision email received', /You are selected/.test(decisionMail?.Subject || ''), decisionMail?.Subject);
   const edit = await sget('/api/apply', { method: 'POST', json: { ...FORM, captcha: await solveCaptcha(sget) } });
   check('decided application locked for applicant', edit.status === 409, edit.body.error);
   const signins = await admin('/api/applicants?q=e2e.student');

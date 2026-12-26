@@ -45,13 +45,20 @@ The OSS page and the admin dashboard read the club's GitHub organization.
 | Variable | Default | Description |
 | --- | --- | --- |
 | `GITHUB_ORG` | `OSSC-DBIT` | Organization whose repos, members and stats are shown. |
-| `GITHUB_TOKEN` | empty | Token for the GitHub API. Needs `read:org` (organization memberships are private). Without it the API allows 60 requests an hour and the contribution sync is refused. |
+| `GITHUB_TOKEN` | empty | Token for the GitHub API. Must be able to read organization members, because memberships are private (see below). Without it the API allows 60 requests an hour and the contribution sync is refused. |
 | `GITHUB_CACHE_MINUTES` | `15` | How long org data is cached in Redis. A 24-hour stale copy is kept for GitHub outages. |
 | `GITHUB_CONTRIBUTOR_REPOS` | `30` | Club repos scanned for the contributor list (most recently pushed first). |
 | `GITHUB_EXCLUDE_MEMBERS` | `dijju,osscdbit` | Org members left out of contributions (faculty coordinator, bots). Comma separated, case-insensitive. |
 | `CONTRIBUTIONS_SYNC_HOURS` | `12` | Hours between automatic syncs of members' merged pull requests. `0` turns the background sync off. |
 
-Creating the token: GitHub > Settings > Developer settings > Personal access tokens > Tokens (classic) > Generate, with only the `read:org` scope. Use the account of a club maintainer who is an org member, and note who owns it so it can be rotated.
+Creating the token (fine-grained, recommended): GitHub > Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate.
+
+1. **Resource owner**: `OSSC-DBIT`, not your own account. With your own account the token works but sees only public members, and new members are not picked up.
+2. **Repository access**: Public repositories.
+3. **Organization permissions > Members**: Read-only. Nothing else.
+4. Set an expiry date, and note who owns the token so it can be replaced in time. An organization owner may have to approve it.
+
+A classic token with only the `read:org` scope works too. Use a separate token for the server and for your own computer.
 
 What the sync counts: merged pull requests by org members to **public** repositories owned by **other GitHub organizations**. Private repositories, personal-account repositories, the club's own org, and members' own repos are never counted. Admins can hide people or add extra GitHub users in **Admin > Contributors**.
 

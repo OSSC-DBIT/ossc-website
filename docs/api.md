@@ -22,13 +22,13 @@ Write requests (`POST`, `PUT`, `PATCH`, `DELETE`) must come from the site's own 
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/options` | Enabled sign-in providers, recruitment window, form options. |
-| GET | `/oauth/:provider/start` | Redirect to Google, GitHub or LinkedIn. `?mode=connect` links the account to the signed-in applicant, `?mode=admin` signs in an admin, `?mode=admin-connect` links it to the signed-in admin. |
+| GET | `/options` | Enabled sign-in providers, form options, and `drives`: the members drive and, when there is one, the core team drive, each with `kind`, `positions` and `window`. |
+| GET | `/oauth/:provider/start` | Redirect to Google, GitHub or LinkedIn. Signing in needs `?consent=1` (Terms and Privacy Policy accepted). `?mode=connect` links the account to the signed-in applicant, `?mode=admin` signs in an admin, `?mode=admin-connect` links it to the signed-in admin. |
 | GET | `/oauth/:provider/callback` | Provider redirect target; signs in or links, then redirects to `/apply` or `/admin`. |
-| GET | `/mine` | The signed-in applicant, linked identities, application in the current drive, earlier ones, and whether they are locked or blocked. |
+| GET | `/mine` | The signed-in applicant, linked identities, the application in one current drive (`?kind=members\|core`; by default the open one, members first), `applied` (kinds they applied to), earlier ones, and whether they are locked or blocked. |
 | POST | `/captcha` | Issue a proof-of-work challenge. |
-| POST | `/` | Create or update the application (captcha solution, consent and honeypot included). |
-| DELETE | `/mine` | Withdraw the application in the current drive. A decision still counts for that drive. |
+| POST | `/` | Create or update the application (`kind`, captcha solution, consent and honeypot included). |
+| DELETE | `/mine` | Withdraw the application in a current drive (`?kind=`). A decision still counts for that drive. |
 | DELETE | `/mine/:id` | Delete one of the applicant's own applications, also from an earlier drive. |
 | DELETE | `/identities/:provider` | Disconnect a linked account (one must remain). |
 | POST | `/logout` | End the applicant session. |
@@ -48,6 +48,7 @@ Write requests (`POST`, `PUT`, `PATCH`, `DELETE`) must come from the site's own 
 | GET | `/api/dashboard` | Dashboard counts and system status. |
 | POST | `/api/github/refresh` | Refresh cached org data. |
 | PUT | `/api/settings` | Replace site content. |
+| GET | `/api/projects?all=1` | Projects, also unpublished ones (same for events and members). `featured` ones are on the home page. |
 | POST | `/api/uploads` | Upload an image (`multipart/form-data`, field `file`). |
 | POST, PATCH, DELETE | `/api/events`, `/api/members`, `/api/projects` (`/:id`) | Create, update, delete content. |
 | GET | `/api/applications` | List with filters: `drive` (`(unnamed)` for the one without a name), `q`, `year`, `branch`, `section`, `status`, `entry`, `profiles`, `language`, `coding`, `from`, `to`, `sort`. |
