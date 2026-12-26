@@ -1,11 +1,16 @@
 import type { Metadata } from 'next';
+import { pageMeta } from '@/lib/seo';
 import { ChevronDown } from 'lucide-react';
 import { getCoreMembers, getMembers } from '@/lib/server-api';
 import type { MemberGroup } from '@/lib/types';
 import { buildTeam } from '@/lib/team';
 import { MemberCard, PageHero } from '@/components/site/ui';
 
-export const metadata: Metadata = { title: 'Members', description: 'Core members, mentors and members of OSSC DBIT.' };
+export const metadata: Metadata = pageMeta({
+  title: 'Members and core team',
+  description: 'Faculty leads, core team and members of OSSC, the student open source club at DBIT Bangalore.',
+  path: '/members',
+});
 
 // Sections in the order they appear; empty optional sections are hidden.
 const GROUPS: { key: MemberGroup; title: string; intro: string; always?: boolean; empty?: string }[] = [

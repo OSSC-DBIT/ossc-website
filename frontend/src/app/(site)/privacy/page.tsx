@@ -1,11 +1,16 @@
 import type { Metadata } from 'next';
+import { pageMeta } from '@/lib/seo';
 import Link from 'next/link';
 import { LegalPage } from '@/components/site/LegalPage';
 import { getSettings } from '@/lib/server-api';
 import { FALLBACK_SETTINGS } from '@/lib/fallback';
 import { safeHref } from '@/lib/utils';
 
-export const metadata: Metadata = { title: 'Privacy Policy', description: 'How OSSC DBIT handles applicant and member data.' };
+export const metadata: Metadata = pageMeta({
+  title: 'Privacy Policy',
+  description: 'How OSSC DBIT handles applicant and member data.',
+  path: '/privacy',
+});
 
 export default async function PrivacyPage() {
   const s = (await getSettings()) ?? FALLBACK_SETTINGS;

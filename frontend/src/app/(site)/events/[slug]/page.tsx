@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowUpRight, CalendarDays, Clock, Globe, MapPin } from 'lucide-react';
-import { getEvent } from '@/lib/server-api';
+import { FALLBACK_SETTINGS } from '@/lib/fallback';
+import { eventLd, pageMeta } from '@/lib/seo';
+import { getEvent, getSettings } from '@/lib/server-api';
+import { JsonLd } from '@/components/site/JsonLd';
 import { formatDate, formatDateTime, isUpcoming, safeHref } from '@/lib/utils';
 
 type Props = { params: Promise<{ slug: string }> };
@@ -10,16 +13,18 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const event = await getEvent((await params).slug);
   if (!event) return { title: 'Event not found' };
-  return {
+  return pageMeta({
     title: event.title,
-    description: event.summary || undefined,
-    openGraph: safeHref(event.coverImage) ? { images: [event.coverImage] } : undefined,
-  };
+    description: event.summary || `${event.title}, an event by OSSC, the student open source club at DBIT Bangalore.`,
+    path: `/events/${encodeURIComponent(event.slug)}`,
+    image: event.coverImage,
+  });
 }
 
 export default async function EventPage({ params }: Props) {
   const event = await getEvent((await params).slug);
   if (!event) notFound();
+  const college = (await getSettings())?.college || FALLBACK_SETTINGS.college;
 
   const upcoming = isUpcoming(event);
   const cover = safeHref(event.coverImage);
@@ -27,6 +32,7 @@ export default async function EventPage({ params }: Props) {
 
   return (
     <article>
+      <JsonLd data={eventLd(event, college)} />
       <section className="relative overflow-hidden border-b border-line">
         <div className="pointer-events-none absolute inset-0 glow" aria-hidden="true" />
         <div className="container-x relative py-12 sm:py-16">
