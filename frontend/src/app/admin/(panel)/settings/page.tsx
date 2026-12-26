@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowDown, ArrowUp, Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import { ApiError, api } from '@/lib/api';
-import type { SiteSettings } from '@/lib/types';
+import type { Recruitment, SiteSettings } from '@/lib/types';
 import { cn, formatDateTime } from '@/lib/utils';
 import { deadlinePassed, recruitmentOpen } from '@/lib/recruitment';
 import { PageTitle } from '@/components/admin/AdminShell';
@@ -19,6 +19,53 @@ function Section({ title, intro, children }: { title: string; intro?: string; ch
       {intro && <p className="mt-1 text-sm text-muted-foreground">{intro}</p>}
       <div className="mt-5 grid gap-4 sm:grid-cols-2">{children}</div>
     </section>
+  );
+}
+
+function RecruitmentWindow({ id, value: r, onChange, dirty, error }: { id: string; value: Recruitment; onChange: (r: Recruitment) => void; dirty: boolean; error?: string }) {
+  const live = recruitmentOpen(r);
+  return (
+    <>
+      <div className="sm:col-span-2">
+        <Toggle
+          checked={r.open}
+          // Turning applications on with a deadline that already passed would leave them closed,
+          // so clear the old deadline.
+          onChange={(open) => onChange({ ...r, open, closesAt: open && deadlinePassed({ ...r, open: true }) ? '' : r.closesAt })}
+          label={r.open ? 'Applications switch is on' : 'Applications switch is off'}
+        />
+        <p role="status" className={cn('mt-3 rounded-lg border px-3 py-2 text-sm', live ? 'border-green-500/40 bg-green-500/10 text-green-300' : 'border-line-strong bg-elevated text-muted-foreground')}>
+          {live
+            ? r.closesAt
+              ? `Live: accepting applications until ${formatDateTime(r.closesAt)} IST, then it closes automatically.`
+              : 'Live: accepting applications, no deadline. It stays open until you switch it off.'
+            : deadlinePassed(r)
+              ? `Closed automatically: the deadline (${formatDateTime(r.closesAt)} IST) has passed. Clear or move the deadline to reopen.`
+              : 'Closed: the form is not accepting applications.'}
+          {dirty && ' (not saved yet)'}
+        </p>
+      </div>
+      <Field label="Closes at (optional)" htmlFor={`closes-${id}`} hint="In your computer's time zone. Leave empty for no deadline." error={error}>
+        <div className="flex gap-2">
+          <input id={`closes-${id}`} type="datetime-local" className="input" value={toLocalInput(r.closesAt)} onChange={(e) => onChange({ ...r, closesAt: fromLocalInput(e.target.value) })} />
+          {r.closesAt && (
+            <button type="button" className="btn-ghost px-3 py-2 text-xs" onClick={() => onChange({ ...r, closesAt: '' })}>
+              Clear
+            </button>
+          )}
+        </div>
+      </Field>
+      <div>
+        <p className="label">Current drive</p>
+        <p className="text-sm">{r.drive || 'Unnamed drive'}</p>
+        <Link href="/admin/drives" className="mt-1.5 inline-block text-xs text-brand hover:underline">
+          Start a new drive or rename this one
+        </Link>
+      </div>
+      <Field label="Message when closed" htmlFor={`closedMsg-${id}`} className="sm:col-span-2">
+        <textarea id={`closedMsg-${id}`} rows={2} className="input" value={r.closedMessage} onChange={(e) => onChange({ ...r, closedMessage: e.target.value })} />
+      </Field>
+    </>
   );
 }
 
@@ -123,54 +170,22 @@ export default function SettingsAdmin() {
       </PageTitle>
 
       <div className="space-y-6">
-        <Section title="Recruitment" intro="Controls whether the public application form accepts submissions.">
-          <div className="sm:col-span-2">
-            <Toggle
-              checked={s.recruitment.open}
-              onChange={(v) =>
-                // Turning applications on with a deadline that already passed would leave them closed,
-                // so clear the old deadline.
-                update({ recruitment: { ...s.recruitment, open: v, closesAt: v && deadlinePassed({ ...s.recruitment, open: true }) ? '' : s.recruitment.closesAt } })
-              }
-              label={s.recruitment.open ? 'Applications switch is on' : 'Applications switch is off'}
-            />
-            <p
-              role="status"
-              className={cn(
-                'mt-3 rounded-lg border px-3 py-2 text-sm',
-                recruitmentOpen(s.recruitment) ? 'border-green-500/40 bg-green-500/10 text-green-300' : 'border-line-strong bg-elevated text-muted-foreground',
-              )}
-            >
-              {recruitmentOpen(s.recruitment)
-                ? s.recruitment.closesAt
-                  ? `Live: accepting applications until ${formatDateTime(s.recruitment.closesAt)} IST, then it closes automatically.`
-                  : 'Live: accepting applications, no deadline. It stays open until you switch it off.'
-                : deadlinePassed(s.recruitment)
-                  ? `Closed automatically: the deadline (${formatDateTime(s.recruitment.closesAt)} IST) has passed. Clear or move the deadline to reopen.`
-                  : 'Closed: the form is not accepting applications.'}
-              {dirty && ' (not saved yet)'}
+        <Section title="Recruitment: new members" intro="Whether people can apply to join the club.">
+          <RecruitmentWindow id="members" value={s.recruitment} onChange={(recruitment) => update({ recruitment })} dirty={dirty} error={errors['recruitment.closesAt']} />
+        </Section>
+
+        <Section title="Recruitment: core team" intro="Separate from new members. Both can be open at the same time.">
+          {s.coreRecruitment.drive ? (
+            <RecruitmentWindow id="core" value={s.coreRecruitment} onChange={(coreRecruitment) => update({ coreRecruitment })} dirty={dirty} error={errors['coreRecruitment.closesAt']} />
+          ) : (
+            <p className="text-sm text-muted-foreground sm:col-span-2">
+              There is no core team drive.{' '}
+              <Link href="/admin/drives" className="text-brand hover:underline">
+                Start one in Drives
+              </Link>
+              , then open it here.
             </p>
-          </div>
-          <Field label="Closes at (optional)" htmlFor="closes" hint="In your computer's time zone. Leave empty for no deadline." error={errors['recruitment.closesAt']}>
-            <div className="flex gap-2">
-              <input id="closes" type="datetime-local" className="input" value={toLocalInput(s.recruitment.closesAt)} onChange={(e) => update({ recruitment: { ...s.recruitment, closesAt: fromLocalInput(e.target.value) } })} />
-              {s.recruitment.closesAt && (
-                <button type="button" className="btn-ghost px-3 py-2 text-xs" onClick={() => update({ recruitment: { ...s.recruitment, closesAt: '' } })}>
-                  Clear
-                </button>
-              )}
-            </div>
-          </Field>
-          <div>
-            <p className="label">Current drive</p>
-            <p className="text-sm">{s.recruitment.drive || 'Unnamed drive'} ({s.recruitment.kind === 'core' ? 'core team' : 'new members'})</p>
-            <Link href="/admin/drives" className="mt-1.5 inline-block text-xs text-brand hover:underline">
-              Start a new drive or rename this one
-            </Link>
-          </div>
-          <Field label="Message when closed" htmlFor="closedMsg" className="sm:col-span-2">
-            <textarea id="closedMsg" rows={2} className="input" value={s.recruitment.closedMessage} onChange={(e) => update({ recruitment: { ...s.recruitment, closedMessage: e.target.value } })} />
-          </Field>
+          )}
         </Section>
 
         <Section title="Identity">

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
 import { parse } from '../lib/util.js';
-import { listDrives, purgeDrive, renameDrive, startDrive } from '../services/drives.js';
+import { endCoreDrive, listDrives, purgeDrive, renameDrive, startDrive } from '../services/drives.js';
 
 export const drivesRouter = Router();
 drivesRouter.use(requireAuth);
@@ -27,6 +27,12 @@ drivesRouter.post('/', async (req, res) => {
 drivesRouter.post('/rename', async (req, res) => {
   const input = parse(z.object({ from: existing, to: newName, positions: positions.refine((p) => p.length > 0, 'Add at least one position').optional() }), req.body);
   await renameDrive(input.from, input.to, input.positions);
+  res.json({ items: await listDrives() });
+});
+
+/** Ends the core team drive. The members drive ends when the next one starts. */
+drivesRouter.post('/end-core', async (_req, res) => {
+  await endCoreDrive();
   res.json({ items: await listDrives() });
 });
 

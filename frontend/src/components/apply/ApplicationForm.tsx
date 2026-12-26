@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { CheckCircle2, Link2, Loader2, Plus, X } from 'lucide-react';
 import { ApiError, api } from '@/lib/api';
-import type { Application, ApplyOptions, LinkedIdentity } from '@/lib/types';
+import type { Application, ApplyDrive, ApplyOptions, LinkedIdentity } from '@/lib/types';
 import { needsRegistrationNumber, usnExample } from '@/lib/usn';
 import { cn } from '@/lib/utils';
 import { PROVIDERS } from './SignIn';
@@ -56,7 +56,7 @@ interface FormState {
 }
 
 interface Props {
-  options: ApplyOptions;
+  options: ApplyOptions & Pick<ApplyDrive, 'kind' | 'positions'>;
   email: string;
   initial: Application | null;
   /** Connected accounts; GitHub / LinkedIn on the application come only from these. */
@@ -121,7 +121,7 @@ export function ApplicationForm({ options, email, initial, identities, prefill, 
     setErrors({});
     setError('');
     try {
-      const res = await api<{ application: Application; whatsapp: string }>('/apply', { method: 'POST', json: { ...f, captcha: solution, website } });
+      const res = await api<{ application: Application; whatsapp: string }>('/apply', { method: 'POST', json: { ...f, kind: options.kind, captcha: solution, website } });
       clearDraft(email);
       onSaved(res.application, res.whatsapp);
     } catch (err) {

@@ -55,12 +55,22 @@ export default function DrivesAdmin() {
     }
   }
 
-  const current = drives?.find((d) => d.current);
+  const current = drives?.filter((d) => d.current) ?? [];
+  async function endCore(d: DriveInfo) {
+    if (!confirm(`End "${driveLabel(d.name)}"? Nobody can apply to it any more. Its applications and numbers stay here.`)) return;
+    try {
+      setDrives((await api<{ items: DriveInfo[] }>('/drives/end-core', { method: 'POST' })).items);
+      toast.show('The core team drive has ended');
+    } catch (e) {
+      toast.show(e instanceof Error ? e.message : 'Could not end it', 'error');
+    }
+  }
+
   const withData = drives?.filter((d) => d.total > 0) ?? [];
 
   return (
     <>
-      <PageTitle title="Drives" intro="Every recruitment drive, with its applications and results.">
+      <PageTitle title="Drives" intro="Every recruitment drive, with its applications and results. A members drive and a core team drive can run at the same time.">
         <button className="btn-primary" onClick={() => setEditing({ from: null })} disabled={!drives}>
           <Plus className="size-4" aria-hidden="true" /> Start a new drive
         </button>
@@ -86,6 +96,7 @@ export default function DrivesAdmin() {
                       {driveLabel(d.name)}
                       {d.kind === 'core' && <span className="chip">Core team</span>}
                       {d.current && <span className="chip border-brand/40 text-brand">Current</span>}
+                      {d.current && <span className={cn('chip', d.open && 'border-green-500/40 text-green-300')}>{d.open ? 'Open' : 'Closed'}</span>}
                     </h2>
                     <p className="mt-1 text-xs text-faint">
                       {d.startedAt ? `Started ${formatDateTime(d.startedAt)}` : 'No applications yet'}
@@ -108,6 +119,11 @@ export default function DrivesAdmin() {
                           <Download className="size-3.5" aria-hidden="true" /> CSV
                         </a>
                       </>
+                    )}
+                    {d.current && d.kind === 'core' && (
+                      <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => endCore(d)}>
+                        End drive
+                      </button>
                     )}
                     {!d.current && d.stored > 0 && (
                       <button className="btn-danger px-3 py-1.5 text-xs" onClick={() => purge(d)}>
@@ -156,12 +172,14 @@ export default function DrivesAdmin() {
 
 const DEFAULT_POSITIONS = ['DSA lead', 'Open source lead', 'Web and app lead', 'AI lead', 'Linux and systems lead', 'Events and outreach'];
 
-function DriveForm({ from, current, onClose, onSaved }: { from: DriveInfo | null; current?: DriveInfo; onClose: () => void; onSaved: (items: DriveInfo[], msg: string) => void }) {
+function DriveForm({ from, current: currents, onClose, onSaved }: { from: DriveInfo | null; current: DriveInfo[]; onClose: () => void; onSaved: (items: DriveInfo[], msg: string) => void }) {
   const [name, setName] = useState(from?.name ?? '');
   const [kind, setKind] = useState<DriveKind>(from?.kind ?? 'members');
   const [positions, setPositions] = useState<string[]>(from?.positions ?? DEFAULT_POSITIONS);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // A new drive replaces the current one of the same kind only.
+  const current = currents.find((d) => d.kind === kind);
   const undecided = (current?.byStatus.pending ?? 0) + (current?.byStatus.under_review ?? 0);
 
   async function submit(e: React.FormEvent) {
@@ -169,7 +187,7 @@ function DriveForm({ from, current, onClose, onSaved }: { from: DriveInfo | null
     setBusy(true);
     try {
       const res = await api<{ items: DriveInfo[] }>(from === null ? '/drives' : '/drives/rename', { method: 'POST', json: from === null ? { name, kind, positions: kind === 'core' ? positions : [] } : { from: from.name, to: name, ...(kind === 'core' ? { positions } : {}) } });
-      onSaved(res.items, from === null ? `${name.trim()} is now the current drive` : 'Drive saved');
+      onSaved(res.items, from === null ? `${name.trim()} started. Open it in Site content.` : 'Drive saved');
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not save');
       setBusy(false);
@@ -211,9 +229,11 @@ function DriveForm({ from, current, onClose, onSaved }: { from: DriveInfo | null
         {from === null && (
           <div className="space-y-2 text-sm text-muted-foreground">
             <p>
+              {current ? `This ends "${driveLabel(current.name)}". ` : ''}
               {current?.total ? `The ${current.total} applications in "${driveLabel(current.name)}" are kept and stay visible here.` : 'New applications will go into this drive.'} {kind === 'core' ? 'Anyone can apply, also members who were selected before.' : 'Everyone who was not selected can apply again.'}
             </p>
             {undecided > 0 && <p className="text-brand">{undecided} applications are still undecided. You can still decide them after starting the new drive.</p>}
+            {currents.some((d) => d.kind !== kind) && <p>The {kind === 'core' ? 'members' : 'core team'} drive keeps running.</p>}
             <p>
               Opening and closing the form is separate: see <Link href="/admin/settings" className="text-brand hover:underline">Site content</Link>.
             </p>

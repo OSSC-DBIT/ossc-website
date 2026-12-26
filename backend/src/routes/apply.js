@@ -41,6 +41,7 @@ import { BRANCH_USN_CODES, USN_COLLEGE_CODE } from '../lib/usn.js';
 import { OAuthError, beginAuth, completeAuth, enabledProviders, isProvider } from '../services/oauth.js';
 import { LinkError, connect, describe, disconnect, signIn } from '../services/applicants.js';
 import { adminConnect, adminSignIn } from '../services/admins.js';
+import { currentSlots } from '../services/drives.js';
 import { applicantBlock } from '../services/blocks.js';
 import { issueChallenge, verifyCaptcha } from '../services/captcha.js';
 
@@ -63,13 +64,24 @@ const backTo = (res, key, code, page = '/apply') => res.redirect(303, `${page}?$
 // Admin sign-in shares the providers' registered callback URL; the saved state tells them apart.
 const ADMIN_PAGES = { admin: '/admin/login', 'admin-connect': '/admin/account' };
 
+/** The drive a request is about: ?kind= or body.kind, else the one that is open (members first). */
+function pickSlot(req, settings) {
+  const kind = req.query.kind ?? req.body?.kind;
+  const slots = currentSlots(settings);
+  if (kind === undefined) return slots.find((s) => windowState(s).open) ?? slots[0];
+  if (kind !== 'members' && kind !== 'core') throw new HttpError(400, 'Unknown drive');
+  return kind === 'core' ? settings.coreRecruitment : settings.recruitment;
+}
+/** For applicantStanding: a core slot without a drive matches nothing, not the unnamed drive. */
+const slotDrive = (slot) => (slot.kind === 'core' && !slot.drive ? null : slot.drive || '');
+const withdrawnDecisions = (applicant) => [...applicant.withdrawn, ...(applicant.lastDecision ? [applicant.lastDecision] : [])];
+
 /** Public: form options, sign-in providers, captcha site key and the recruitment window. */
 applyRouter.get('/options', async (_req, res) => {
   const settings = await getSiteSettings();
   res.json({
-    window: windowState(settings.recruitment),
-    kind: settings.recruitment.kind,
-    positions: settings.recruitment.positions,
+    // The members drive, plus the core team one when there is one. Both can be open.
+    drives: currentSlots(settings).map((s) => ({ kind: s.kind, positions: s.positions, window: windowState(s) })),
     providers: enabledProviders(),
     profileProviders: enabledProviders().filter((p) => PROFILE_PROVIDERS.includes(p)),
     policyVersion: config.policyVersion,
@@ -114,6 +126,9 @@ applyRouter.get('/oauth/:provider/start', oauthLimiter, async (req, res) => {
     mode = 'connect';
     applicantId = String(current._id);
   }
+
+  // The checkbox on the sign-in page. Kept with the applicant after they sign in.
+  if (mode === 'signin' && req.query.consent !== '1') return backTo(res, 'error', 'consent_required');
 
   const { url, state, verifier } = beginAuth(provider);
   // State lives server-side (single use) and is also bound to this browser by a cookie,
@@ -167,6 +182,7 @@ applyRouter.get('/oauth/:provider/callback', oauthLimiter, async (req, res) => {
     }
 
     const { applicant, linked } = await signIn(profile);
+    await Applicant.updateOne({ _id: applicant._id }, { $set: { consent: { acceptedAt: new Date(), version: config.policyVersion } } });
     res.cookie(APPLICANT_COOKIE, signApplicantToken(applicant._id), applicantCookieOptions(SESSION_MS));
     return linked ? backTo(res, 'linked', provider) : res.redirect(303, '/apply');
   } catch (err) {
@@ -190,9 +206,16 @@ applyRouter.get('/mine', requireApplicant, async (req, res) => {
     getSiteSettings(),
     applicantBlock(req.applicant),
   ]);
-  const { current, past, locked } = applicantStanding(applications, req.applicant.lastDecision, settings.recruitment.drive, settings.recruitment.kind);
+  const slot = pickSlot(req, settings);
+  const { current, locked } = applicantStanding(applications, withdrawnDecisions(req.applicant), slotDrive(slot), slot.kind);
+  const slots = currentSlots(settings);
+  const slotOf = (a) => slots.find((s) => (s.drive || '') === (a.drive || ''));
+  const past = applications.filter((a) => !slotOf(a));
   res.json({
     ...describe(req.applicant),
+    // The drive `application` and `locked` are about, and the current drives this person applied in.
+    kind: slot.kind,
+    applied: applications.map((a) => slotOf(a)?.kind).filter(Boolean),
     application: toApplicantView(current),
     past: past.map((a) => ({ _id: a._id, drive: a.drive || '', status: a.status, createdAt: a.createdAt })),
     // 'accepted' or 'rejected' when a decision blocks submitting in the current drive, else null.
@@ -245,11 +268,12 @@ applyRouter.post(
     const applicant = req.applicant;
     // Enforced server-side, not just hidden in the UI.
     const settings = await getSiteSettings();
-    const win = windowState(settings.recruitment);
+    const slot = pickSlot(req, settings);
+    const win = windowState(slot);
     if (!win.open) throw new HttpError(403, win.message);
 
     // Cheap checks first, so a bad form does not burn the single-use captcha token.
-    const row = validateApplication(req.body, new Date(), settings.recruitment);
+    const row = validateApplication(req.body, new Date(), slot);
     if (await applicantBlock(applicant, row)) {
       throw new HttpError(403, 'You cannot apply at the moment. Contact the core team if you think this is a mistake.');
     }
@@ -275,8 +299,8 @@ applyRouter.post(
 
     const applications = await Application.find({ applicant: applicant._id }).lean();
     // A reviewer's decision is final for the drive; resubmitting or withdrawing must not reset it.
-    const drive = settings.recruitment.drive;
-    const { current: existing, locked: lock } = applicantStanding(applications, applicant.lastDecision, drive, settings.recruitment.kind);
+    const { drive } = slot;
+    const { current: existing, locked: lock } = applicantStanding(applications, withdrawnDecisions(applicant), slotDrive(slot), slot.kind);
     if (lock) {
       throw new HttpError(409, `Your application has already been ${STATUS_LABELS[lock].toLowerCase()}, so it can no longer be ${existing ? 'edited' : 'submitted again in this drive'}.`);
     }
@@ -300,7 +324,7 @@ applyRouter.post(
       github: profiles.github,
       linkedin: profiles.linkedin,
       drive,
-      kind: settings.recruitment.kind,
+      kind: slot.kind,
       consent: { acceptedAt: new Date(), version: config.policyVersion },
     };
 
@@ -325,18 +349,20 @@ applyRouter.post(
 );
 
 /**
- * Withdraw: deletes the applicant's application in the current drive, or an earlier one by id. If
- * it was already decided in the current drive, only the outcome is remembered, so withdrawing
+ * Withdraw: deletes the applicant's application in a current drive (?kind=), or any one by id. If
+ * it was already decided in a current drive, only the outcome is remembered, so withdrawing
  * cannot be used to undo a decision.
  */
 async function withdraw(req, res) {
-  const drive = (await getSiteSettings()).recruitment.drive;
+  const settings = await getSiteSettings();
+  const drive = slotDrive(pickSlot(req, settings));
   const { id } = req.params;
   if (id !== undefined && !mongoose.isValidObjectId(id)) throw new HttpError(404, 'Not found');
+  if (!id && drive === null) return res.status(204).end();
   const old = await Application.findOneAndDelete({ applicant: req.applicant._id, ...(id ? { _id: id } : { drive }) });
   if (id && !old) throw new HttpError(404, 'Not found');
-  if (old && isDecided(old.status) && (old.drive || '') === drive) {
-    await Applicant.updateOne({ _id: req.applicant._id }, { $set: { lastDecision: { status: old.status, drive, at: new Date() } } });
+  if (old && isDecided(old.status) && currentSlots(settings).some((s) => (s.drive || '') === (old.drive || ''))) {
+    await Applicant.updateOne({ _id: req.applicant._id }, { $push: { withdrawn: { status: old.status, drive: old.drive || '', at: new Date() } } });
   }
   res.status(204).end();
 }

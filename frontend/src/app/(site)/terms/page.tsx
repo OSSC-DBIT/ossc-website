@@ -34,7 +34,7 @@ export default async function TermsPage() {
       <section>
         <h2>3. Your account</h2>
         <ul>
-          <li>Sign in only with your own Google, GitHub or LinkedIn accounts. One person, one application.</li>
+          <li>Sign in only with your own Google, GitHub or LinkedIn accounts. One application per person in each drive.</li>
           <li>The GitHub and LinkedIn accounts you connect must be yours; they are shown to reviewers as your profiles.</li>
           <li>Provide accurate details. False information, duplicate applications or automated submissions can lead to rejection or removal.</li>
         </ul>

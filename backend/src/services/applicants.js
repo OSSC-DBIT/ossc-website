@@ -1,7 +1,7 @@
 import { Applicant } from '../models/Applicant.js';
 import { Application } from '../models/Application.js';
 import { DECIDED_STATUSES } from '../lib/application.js';
-import { currentDrive } from './drives.js';
+import { currentDrives } from './drives.js';
 
 // Account linking for applicants.
 //
@@ -102,7 +102,7 @@ export async function connect(applicantId, profile) {
   if (owner) {
     // A throwaway applicant created by signing in with this account first: fold it in.
     const ownerHasApplication = await Application.exists({ applicant: owner._id });
-    if (ownerHasApplication || owner.lastDecision || owner.identities.length > 1) throw new LinkError('account_in_use');
+    if (ownerHasApplication || owner.lastDecision || owner.withdrawn.length || owner.identities.length > 1) throw new LinkError('account_in_use');
     await Applicant.deleteOne({ _id: owner._id });
   }
 
@@ -124,8 +124,8 @@ export async function disconnect(applicantId, provider) {
   if (applicant.identities.length === 1) throw new LinkError('last_identity');
 
   const remaining = applicant.identities.filter((i) => i.provider !== provider);
-  const app = await Application.findOne({ applicant: applicant._id, drive: await currentDrive() }, { status: 1 }).lean();
-  if (app && !DECIDED_STATUSES.includes(app.status) && !remaining.some((i) => i.provider === 'github' || i.provider === 'linkedin')) {
+  const undecided = await Application.exists({ applicant: applicant._id, drive: { $in: await currentDrives() }, status: { $nin: DECIDED_STATUSES } });
+  if (undecided && !remaining.some((i) => i.provider === 'github' || i.provider === 'linkedin')) {
     throw new LinkError('profile_required');
   }
 

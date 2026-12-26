@@ -7,7 +7,10 @@ export const SITE_URL = 'https://ossc-dbit.org.in';
 const ORG_ID = `${SITE_URL}/#organization`;
 const DEFAULT_IMAGE = '/banner.jpg';
 
-export const absolute = (path: string) => new URL(path, SITE_URL).toString();
+/** Full address of a path or link. Links typed by admins may be malformed: those give the home page. */
+export function absolute(path: string) {
+  return (URL.canParse(path, SITE_URL) ? new URL(path, SITE_URL) : new URL(SITE_URL)).toString();
+}
 
 /** Title, description, canonical address and link previews for one public page. */
 export function pageMeta({ title, description, path, image }: { title: string; description: string; path: string; image?: string }): Metadata {

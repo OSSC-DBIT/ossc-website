@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
-import { getContributions, getCoreMembers, getEvents, getMembers, getSettings } from '@/lib/server-api';
+import { getContributions, getCoreMembers, getEvents, getMembers, getProjects, getSettings } from '@/lib/server-api';
 import { buildTeam, type TeamMember } from '@/lib/team';
-import { recruitmentOpen } from '@/lib/recruitment';
+import { openDrives } from '@/lib/recruitment';
 import { FALLBACK_SETTINGS } from '@/lib/fallback';
 import { formatDateTime, safeHref } from '@/lib/utils';
-import { EventCard } from '@/components/site/ui';
+import { EventCard, ProjectCard } from '@/components/site/ui';
 import { AuroraBackground, Counter, Reveal } from '@/components/fx';
 import { OrgMarquee } from '@/components/site/OrgMarquee';
 import { ActivityPanel } from '@/components/site/ActivityPanel';
@@ -57,19 +57,26 @@ const toPerson = (m: TeamMember, fallbackRole: string) => ({
 });
 
 export default async function HomePage() {
-  const [settingsRaw, upcoming, members, coreMembers, contributions] = await Promise.all([
+  const [settingsRaw, upcoming, members, coreMembers, contributions, projects] = await Promise.all([
     getSettings(),
     getEvents('?status=upcoming&limit=3'),
     getMembers(),
     getCoreMembers(),
     getContributions(),
+    getProjects(),
   ]);
   const s = settingsRaw ?? FALLBACK_SETTINGS;
   const team = buildTeam(members, coreMembers);
   const core = team.core;
-  const open = recruitmentOpen(s.recruitment);
+  const drives = openDrives(s);
+  const open = drives.any;
   const faqs = buildFaqs(s, open);
-  const coreDrive = s.recruitment.kind === 'core';
+  // Members first; when only the core team is recruiting, the page is about that.
+  const coreDrive = drives.core && !drives.members;
+  const applyHref = open ? `/apply?kind=${coreDrive ? 'core' : 'members'}` : '/apply';
+  const applyLabel = coreDrive ? 'Apply for the core team' : 'Apply to OSSC';
+  const deadline = coreDrive ? s.coreRecruitment.closesAt : drives.members ? s.recruitment.closesAt : '';
+  const featured = projects.filter((p) => p.featured).slice(0, 6);
   const discord = safeHref(s.links.discord);
   const orgs = (contributions?.organizations ?? []).filter((o) => o.type === 'Organization');
   const hasActivity = Boolean(contributions && contributions.totals.prs > 0);
@@ -137,7 +144,7 @@ export default async function HomePage() {
             className="inline-flex animate-rise items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-sm text-muted-foreground backdrop-blur-md transition-colors hover:border-white/20 hover:text-foreground"
           >
             <span className={open ? 'size-2 rounded-full bg-[#4ade80] shadow-[0_0_10px_#4ade80]' : 'size-2 rounded-full bg-faint'} aria-hidden="true" />
-            {open ? (coreDrive ? 'Core team applications are open' : 'Applications are open for this drive') : 'Applications open with the next drive'}
+            {open ? (drives.members && drives.core ? 'Applications are open for members and the core team' : coreDrive ? 'Core team applications are open' : 'Applications are open for this drive') : 'Applications open with the next drive'}
           </Link>
 
           <h1 className="display mt-8 max-w-4xl animate-rise text-[2.75rem] leading-[0.98] font-semibold text-balance text-gradient [animation-delay:80ms] sm:text-7xl lg:text-[5.75rem]">
@@ -150,15 +157,20 @@ export default async function HomePage() {
 
           <div className="mt-10 flex w-full animate-rise flex-col items-stretch justify-center gap-3 [animation-delay:240ms] sm:w-auto sm:flex-row sm:items-center">
             <Magnet padding={50} magnetStrength={5} wrapperClassName="w-full sm:w-auto" innerClassName="w-full sm:w-auto">
-              <Link href="/apply" className="btn-primary w-full px-7 py-3 text-base sm:w-auto">
-                {open ? (coreDrive ? 'Apply for the core team' : 'Apply to OSSC') : 'Check your application'}
+              <Link href={applyHref} className="btn-primary w-full px-7 py-3 text-base sm:w-auto">
+                {applyLabel}
               </Link>
             </Magnet>
+            {drives.members && drives.core && (
+              <Link href="/apply?kind=core" className="btn-ghost px-7 py-3 text-base">
+                Join the core team
+              </Link>
+            )}
             <Link href="/oss" className="btn-ghost px-7 py-3 text-base">
               See what members ship
             </Link>
           </div>
-          {open && s.recruitment.closesAt && <p className="mt-4 text-sm text-faint">Applications close {formatDateTime(s.recruitment.closesAt)} IST</p>}
+          {deadline && <p className="mt-4 text-sm text-faint">Applications close {formatDateTime(deadline)} IST</p>}
 
           {hasActivity && contributions && (
             <div className="mt-16 w-full animate-[rise_1s_cubic-bezier(0.2,0.7,0.2,1)_both] [animation-delay:380ms] sm:mt-20">
@@ -264,6 +276,18 @@ export default async function HomePage() {
         </section>
       )}
 
+      {/* Projects marked for the home page in Admin > Projects */}
+      {featured.length > 0 && (
+        <section aria-labelledby="projects" className="container-x pb-24 sm:pb-32">
+          <Heading id="projects" title="Club projects." lead="Built in public, by students." aside={<TextLink href="/oss#projects">All projects</TextLink>} />
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {featured.map((p) => (
+              <ProjectCard key={p._id} project={p} />
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Faculty leads */}
       {team.faculty.length > 0 && (
         <section aria-labelledby="faculty" className="container-x pb-24 sm:pb-32">
@@ -328,8 +352,8 @@ export default async function HomePage() {
             <h2 className="display text-4xl leading-[1.05] font-semibold text-balance sm:text-6xl">{open ? (coreDrive ? 'Help run the club.' : 'Your first pull request starts here.') : 'The next drive is coming.'}</h2>
             <p className="mx-auto mt-5 max-w-lg text-lg text-muted-foreground">{open ? (coreDrive ? 'Core team positions are open. Members and other DBIT students can apply.' : 'One application per student. Every branch and year is welcome.') : s.recruitment.closedMessage}</p>
             <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Link href="/apply" className="btn-primary px-7 py-3 text-base">
-                {open ? (coreDrive ? 'Apply for the core team' : 'Apply to OSSC') : 'Check your application'}
+              <Link href={applyHref} className="btn-primary px-7 py-3 text-base">
+                {applyLabel}
               </Link>
               {discord && (
                 <a href={discord} target="_blank" rel="noreferrer" className="btn-ghost inline-flex items-center gap-1.5 px-7 py-3 text-base">
