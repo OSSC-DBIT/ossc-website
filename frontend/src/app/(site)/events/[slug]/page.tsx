@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowUpRight, CalendarDays, Clock, Globe, MapPin } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, CalendarDays, Clock, Globe, MapPin } from 'lucide-react';
 import { FALLBACK_SETTINGS } from '@/lib/fallback';
 import { eventLd, pageMeta } from '@/lib/seo';
 import { getEvent, getSettings } from '@/lib/server-api';
-import { PageHero } from '@/components/site/ui';
 import { JsonLd } from '@/components/site/JsonLd';
 import { formatDate, formatDateTime, isUpcoming, safeHref } from '@/lib/utils';
 
@@ -33,13 +33,21 @@ export default async function EventPage({ params }: Props) {
   return (
     <article>
       <JsonLd data={eventLd(event, college)} />
-      <PageHero title={event.title} intro={event.summary} trail={[{ href: '/events', label: 'Events' }]} path={`/events/${encodeURIComponent(event.slug)}`}>
-        <p className="flex flex-wrap items-center gap-2">
-          <span className={upcoming ? 'chip border-brand/40 text-sm text-amber' : 'chip text-sm'}>{upcoming ? 'Upcoming' : 'Past event'}</span>
-          {event.category && <span className="chip text-sm">{event.category}</span>}
-          <span className="chip text-sm capitalize">{event.mode}</span>
-        </p>
-      </PageHero>
+      <section className="relative overflow-hidden border-b border-line">
+        <div className="pointer-events-none absolute inset-0 glow" aria-hidden="true" />
+        <div className="container-x relative py-12 sm:py-16">
+          <Link href="/events" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-ink">
+            <ArrowLeft className="size-4" aria-hidden="true" /> All events
+          </Link>
+          <div className="mt-6 flex flex-wrap items-center gap-2">
+            <span className={upcoming ? 'chip border-brand/30 text-brand' : 'chip'}>{upcoming ? 'Upcoming' : 'Past event'}</span>
+            {event.category && <span className="chip">{event.category}</span>}
+            <span className="chip capitalize">{event.mode}</span>
+          </div>
+          <h1 className="mt-4 max-w-3xl text-4xl font-semibold tracking-tight text-gradient sm:text-5xl">{event.title}</h1>
+          {event.summary && <p className="mt-4 max-w-2xl text-lg text-muted-foreground">{event.summary}</p>}
+        </div>
+      </section>
 
       <div className="container-x grid gap-10 py-12 lg:grid-cols-[1fr_320px]">
         <div>
@@ -48,7 +56,7 @@ export default async function EventPage({ params }: Props) {
             <img src={cover} alt="" className="mb-10 w-full rounded-2xl border border-line object-cover" />
           )}
           {event.description ? (
-            <div className="prose-ossc text-lg">{event.description}</div>
+            <div className="prose-ossc text-base">{event.description}</div>
           ) : (
             <p className="text-muted-foreground">More details will be shared soon.</p>
           )}

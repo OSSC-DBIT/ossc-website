@@ -18,11 +18,11 @@ export default async function ApplyPage() {
   return (
     <>
       <PageHero
-        path="/apply"
+        eyebrow="Recruitment"
         title={core ? 'Join the core team' : 'Join OSSC'}
         intro={core ? 'Applications for core team positions. Club members and other DBIT students can apply. Sign in with Google, GitHub or LinkedIn, pick a position, and the decision reaches you by email.' : drives?.members && drives.core ? 'Two drives are open: joining the club, and positions in the core team. You can apply to both. Sign in with Google, GitHub or LinkedIn, and the decision reaches you by email.' : 'One application per student, open to every branch and year. Sign in with Google, GitHub or LinkedIn, fill the form, and the decision reaches you by email.'}
       />
-      <div className="container-x pt-14 sm:pt-20">
+      <div className="container-x py-12">
         <ApplyFlow />
       </div>
     </>

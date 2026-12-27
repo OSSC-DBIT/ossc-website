@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, LogOut, PencilLine, ShieldCheck, Trash2 } from 'lucide-react';
 import { ApiError, api } from '@/lib/api';
 import type { Application, ApplicantSession, ApplyOptions, DriveKind, OAuthProvider } from '@/lib/types';
-import { JOIN_STEPS } from '@/lib/join';
 import { cn, formatDateTime, safeHref } from '@/lib/utils';
 import { ApplicationForm } from './ApplicationForm';
 import { ConnectedAccounts } from './ConnectedAccounts';
@@ -361,8 +360,13 @@ export function ApplyFlow() {
                   'Shortlisted people get an email with the interview date.',
                   'The result reaches you by email.',
                 ]
-              : JOIN_STEPS.map((step) => step.body)
-            ).map((t, i) => (
+              : [
+              'Sign in with Google, GitHub or LinkedIn and submit the form.',
+              'Screening test: programming fundamentals for 1st-3rd sem, DSA, DBMS and networks for 5th-7th sem.',
+              'Short interview where required.',
+              'Provisional first month: Ubuntu, Git and your first PR.',
+              'Confirmed on merit after the first monthly evaluation.',
+            ]).map((t, i) => (
               <li key={t} className="flex gap-3">
                 <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand/15 text-[11px] font-semibold text-brand">{i + 1}</span>
                 {t}

@@ -14,7 +14,7 @@ export const metadata: Metadata = pageMeta({
 export default async function TermsPage() {
   const s = (await getSettings()) ?? FALLBACK_SETTINGS;
   return (
-    <LegalPage title="Terms & Conditions">
+    <LegalPage eyebrow="Legal" title="Terms & Conditions">
       <section>
         <h2>1. Acceptance</h2>
         <p>

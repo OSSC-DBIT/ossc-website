@@ -1,114 +1,99 @@
 import Link from 'next/link';
+import { ArrowUpRight } from 'lucide-react';
 import type { SiteSettings } from '@/lib/types';
-import { getTracks } from '@/lib/tracks';
 import { BLOG_URL, safeHref } from '@/lib/utils';
 
-function Column({ title, links }: { title: string; links: { href: string; label: string }[] }) {
-  if (!links.length) return null;
-  return (
-    <div>
-      <h2 className="font-semibold">{title}</h2>
-      <ul className="mt-4 space-y-2.5 text-muted-foreground">
-        {links.map((l) => (
-          <li key={l.href}>
-            {l.href.startsWith('/') ? (
-              <Link href={l.href} className="transition-colors hover:text-foreground">
-                {l.label}
-              </Link>
-            ) : (
-              <a href={l.href} target="_blank" rel="noopener" className="transition-colors hover:text-foreground">
-                {l.label}
-              </a>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-const COLLEGE_URL = 'https://www.dbit.edu.in/';
-const REPO_URL = 'https://github.com/OSSC-DBIT/ossc-website';
-
-export function Footer({ settings: s }: { settings: SiteSettings }) {
-  const socials = [
-    { label: 'GitHub', href: s.links.github },
-    { label: 'Discord', href: s.links.discord },
-    { label: 'LinkedIn', href: s.links.linkedin },
-    { label: 'Instagram', href: s.links.instagram },
-    { label: 'YouTube', href: s.links.youtube },
-    { label: 'The OSSC Journal', href: BLOG_URL },
-  ].filter((l) => safeHref(l.href));
+export function Footer({ settings }: { settings: SiteSettings }) {
+  const socials = (
+    [
+      ['GitHub', settings.links.github],
+      ['Discord', settings.links.discord],
+      ['LinkedIn', settings.links.linkedin],
+      ['Instagram', settings.links.instagram],
+      ['YouTube', settings.links.youtube],
+    ] as const
+  ).filter(([, url]) => safeHref(url));
 
   return (
-    <footer className="mt-28 overflow-hidden border-t border-border sm:mt-40">
-      <div className="container-x grid gap-x-10 gap-y-12 py-16 sm:grid-cols-3 lg:grid-cols-[1.7fr_1fr_1fr_1fr]">
-        <div className="sm:col-span-3 lg:col-span-1">
-          {/* The club and its college, side by side. */}
-          <div className="flex items-center gap-4">
+    <footer className="relative mt-28 overflow-hidden border-t border-border">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-px h-px bg-gradient-to-r from-transparent via-brand/60 to-transparent" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 left-1/2 h-80 w-[60rem] -translate-x-1/2 rounded-full bg-plum/40 blur-3xl" />
+
+      <div className="container-x relative grid gap-10 py-14 md:grid-cols-[1.6fr_1fr_1fr]">
+        <div>
+          <div className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.jpg" alt="OSSC DBIT logo" width={64} height={64} loading="lazy" className="size-16 rounded-full" />
-            <span aria-hidden="true" className="h-10 w-px bg-line-strong" />
-            <a href={COLLEGE_URL} target="_blank" rel="noopener" aria-label={s.college}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/dbit-seal.png" alt="Don Bosco Institute of Technology, Bangalore seal" width={64} height={71} loading="lazy" className="h-[4.25rem] w-auto" />
-            </a>
+            <img src="/logo.jpg" alt="" width={44} height={44} className="size-11 rounded-full ring-1 ring-brand/40" />
+            <div>
+              <p className="font-semibold">{settings.name}</p>
+              <p className="text-sm text-faint">{settings.tagline}</p>
+            </div>
           </div>
-          <p className="display mt-6 text-2xl">{s.name}</p>
-          <address className="mt-4 max-w-xs leading-relaxed text-muted-foreground not-italic">
-            {s.department}, {s.college}
-            {s.location && (
-              <>
-                <br />
-                {s.location}
-              </>
-            )}
-            {s.hours && (
-              <>
-                <br />
-                {s.hours}
-              </>
-            )}
-          </address>
-          {s.email && (
-            <a href={`mailto:${s.email}`} className="link mt-4 inline-block">
-              {s.email}
-            </a>
-          )}
+          <p className="mt-5 max-w-sm text-sm leading-relaxed text-muted-foreground">
+            {settings.department}
+            <br />
+            {settings.college}
+          </p>
         </div>
-        <Column title="Tracks" links={getTracks(s).map((t) => ({ label: t.title, href: `/tracks/${t.slug}` }))} />
-        <Column
-          title="Club"
-          links={[
-            { label: 'Open source', href: '/oss' },
-            { label: 'Events', href: '/events' },
-            { label: 'Members', href: '/members' },
-            { label: 'Join the club', href: '/apply' },
-          ]}
-        />
-        <Column title="Follow" links={socials} />
+
+        <div>
+          <p className="text-sm font-semibold">Explore</p>
+          <ul className="mt-4 space-y-2.5 text-sm text-muted-foreground">
+            {[
+              ['/events', 'Events'],
+              ['/oss', 'Open source'],
+              ['/members', 'Members'],
+              ['/apply', 'Join the club'],
+            ].map(([href, label]) => (
+              <li key={href}>
+                <Link href={href} className="transition-colors hover:text-foreground">
+                  {label}
+                </Link>
+              </li>
+            ))}
+            <li>
+              <a href={BLOG_URL} target="_blank" rel="noreferrer" className="transition-colors hover:text-foreground">
+                Blogs
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <p className="text-sm font-semibold">Connect</p>
+          <ul className="mt-4 space-y-2.5 text-sm text-muted-foreground">
+            {socials.map(([label, url]) => (
+              <li key={label}>
+                <a href={safeHref(url)} target="_blank" rel="noreferrer" className="group inline-flex items-center gap-1 transition-colors hover:text-foreground">
+                  {label}
+                  <ArrowUpRight className="size-3 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+                </a>
+              </li>
+            ))}
+            {settings.email && (
+              <li>
+                <a href={`mailto:${settings.email}`} className="hover:text-foreground">
+                  {settings.email}
+                </a>
+              </li>
+            )}
+          </ul>
+        </div>
       </div>
 
-      <p aria-hidden="true" className="dot-text pointer-events-none -mb-[0.16em] text-center text-[34vw] leading-[0.8] font-extrabold tracking-tighter text-plum select-none">
-        {s.shortName}
-      </p>
+      <div className="container-x relative" aria-hidden="true">
+        <p className="pointer-events-none select-none bg-gradient-to-b from-white/[0.08] to-transparent bg-clip-text text-center text-[22vw] leading-[0.8] font-bold tracking-tighter text-transparent md:text-[15rem]">
+          {settings.shortName}
+        </p>
+      </div>
 
-      <div className="relative border-t border-border bg-background">
-        <div className="container-x flex flex-col justify-between gap-3 py-5 text-sm text-faint sm:flex-row sm:items-center">
+      <div className="relative border-t border-border">
+        <div className="container-x flex flex-col justify-between gap-3 py-5 text-xs text-faint sm:flex-row sm:items-center">
           <p>
-            © {new Date().getFullYear()} {s.name}, DBIT
+            © {new Date().getFullYear()} {settings.name}, DBIT.
           </p>
-          <p>
-            Designed and built by the{' '}
-            <Link href="/members" className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
-              OSSC team
-            </Link>
-            .{' '}
-            <a href={REPO_URL} target="_blank" rel="noopener" className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
-              Source on GitHub
-            </a>
-          </p>
-          <p className="flex gap-5">
+          <p>Learn, build, share, grow.</p>
+          <p className="flex gap-4">
             <Link href="/privacy" className="hover:text-foreground">
               Privacy Policy
             </Link>

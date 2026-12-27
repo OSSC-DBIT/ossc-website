@@ -1,27 +1,35 @@
 import Link from 'next/link';
-import { ArrowUpRight, Clock, GitFork, MapPin, Star } from 'lucide-react';
-import type { EventItem, Project, RepoInfo } from '@/lib/types';
-import type { TeamMember } from '@/lib/team';
-import { LANG_COLORS, cn, compact, dateParts, initials, safeHref, slugify } from '@/lib/utils';
-import { projectLogo } from '@/lib/projects';
-import { absolute, breadcrumbLd } from '@/lib/seo';
-import { DotArt } from './DotArt';
-import { HalftoneField } from './HalftoneField';
-import { JsonLd } from './JsonLd';
-import { Portrait } from './Portrait';
+import { ArrowUpRight, Clock, FolderGit2, GitFork, MapPin, Star } from 'lucide-react';
+import type { EventItem, Member, Project, RepoInfo } from '@/lib/types';
+import { LANG_COLORS, cn, compact, dateParts, initials, safeHref } from '@/lib/utils';
+import { AuroraBackground } from '@/components/fx';
 
-/** Section title, with an optional sentence below and a link at the side. */
-export function Heading({ title, intro, id, action }: { title: string; intro?: string; id?: string; action?: { href: string; label: string } }) {
+/** Section title: one statement, optionally followed by a quieter sentence. */
+export function SectionHeading({
+  title,
+  lead,
+  intro,
+  action,
+}: {
+  title: string;
+  lead?: string;
+  intro?: string;
+  action?: { href: string; label: string };
+  eyebrow?: string;
+  ghost?: string;
+  center?: boolean;
+}) {
   return (
-    <div className="mb-10 flex flex-col gap-4 sm:mb-14 sm:flex-row sm:items-end sm:justify-between sm:gap-10">
-      <div>
-        <h2 id={id} className="display text-4xl leading-none text-balance sm:text-[3.5rem]">
+    <div className="mb-10 flex flex-col gap-5 sm:mb-12 sm:flex-row sm:items-end sm:justify-between">
+      <div className="max-w-3xl">
+        <h2 className="display text-[1.85rem] leading-[1.1] font-semibold text-balance sm:text-4xl">
           {title}
+          {lead && <span className="text-muted-foreground"> {lead}</span>}
         </h2>
-        {intro && <p className="mt-4 max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">{intro}</p>}
+        {intro && <p className="mt-4 max-w-2xl leading-relaxed text-muted-foreground">{intro}</p>}
       </div>
       {action && (
-        <Link href={action.href} className="link shrink-0">
+        <Link href={action.href} className="shrink-0 text-[15px] font-medium underline decoration-border underline-offset-[6px] hover:decoration-brand">
           {action.label}
         </Link>
       )}
@@ -29,66 +37,27 @@ export function Heading({ title, intro, id, action }: { title: string; intro?: s
   );
 }
 
-/** Section with its name at the side and the content next to it; the name stays in view while scrolling. */
-export function Section({ id, title, lead, action, className, children }: { id: string; title: string; lead?: React.ReactNode; action?: { href: string; label: string }; className?: string; children?: React.ReactNode }) {
+/** Top of inner pages: title and a short description over a soft brand light. */
+export function PageHero({ title, intro, children }: { eyebrow?: string; title: string; intro?: string; children?: React.ReactNode }) {
   return (
-    <section aria-labelledby={id} className={cn('grid gap-8 lg:grid-cols-[1fr_3fr] lg:gap-16', className)}>
-      <div className="flex items-baseline justify-between gap-6 lg:sticky lg:top-28 lg:block lg:self-start">
-        <h2 id={id} className="display text-3xl leading-[1.05] text-balance">
-          {title}
-        </h2>
-        {action && (
-          <Link href={action.href} className="link shrink-0 text-[15px] lg:mt-5 lg:inline-block">
-            {action.label}
-          </Link>
-        )}
-      </div>
-      <div className="min-w-0">
-        {lead && <p className="mb-10 max-w-3xl text-2xl leading-snug text-pretty sm:text-[1.75rem]">{lead}</p>}
-        {children}
-      </div>
-    </section>
-  );
-}
-
-export type Crumb = { href: string; label: string };
-
-/** Top of inner pages: title and a short description on the banner's dots. */
-export function PageHero({ title, logo, intro, trail, path, children }: { title: string; logo?: string; intro?: string; trail?: Crumb[]; path: string; children?: React.ReactNode }) {
-  return (
-    <section data-field className="relative isolate -mt-16 overflow-hidden border-b border-border pt-16">
-      <JsonLd data={breadcrumbLd([...(trail ?? []), { href: path, label: title }].map((c) => ({ name: c.label, url: absolute(c.href) })))} />
-      <HalftoneField className="[mask-image:linear-gradient(to_right,transparent_10%,#000_75%)]" />
-      <div className="container-x pt-16 pb-14 sm:pt-24 sm:pb-20">
-        {trail && (
-          <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-2 text-[15px] text-muted-foreground">
-            {[{ href: '/', label: 'Home' }, ...trail].map((c, i) => (
-              <span key={c.href} className="inline-flex items-center gap-2">
-                {i > 0 && <span aria-hidden="true">/</span>}
-                <Link href={c.href} className="inline-flex items-center hover:text-foreground">
-                  {c.label}
-                </Link>
-              </span>
-            ))}
-          </nav>
-        )}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {logo && <img src={logo} alt="" width={96} height={96} className="mb-6 size-20 animate-rise rounded-[1.25rem] object-cover sm:size-24 sm:rounded-3xl" />}
-        <h1 className="display max-w-4xl animate-rise text-[2.75rem] leading-[0.98] text-balance text-cream sm:text-7xl">{title}</h1>
-        {intro && <p className="mt-6 max-w-xl animate-rise text-lg leading-relaxed text-pretty text-muted-foreground [animation-delay:60ms] sm:text-xl">{intro}</p>}
-        {children && <div className="mt-8 animate-rise [animation-delay:120ms]">{children}</div>}
+    <section className="relative -mt-[4.25rem] overflow-hidden border-b border-border pt-[4.25rem]">
+      <AuroraBackground intensity={0.6} />
+      <div className="container-x relative py-16 sm:py-24">
+        <h1 className="display max-w-4xl animate-rise text-[2.6rem] leading-[1.02] font-semibold text-balance text-gradient sm:text-7xl">{title}</h1>
+        {intro && <p className="mt-6 max-w-2xl animate-rise text-lg leading-relaxed text-pretty text-muted-foreground [animation-delay:100ms]">{intro}</p>}
+        {children && <div className="mt-8 animate-rise [animation-delay:180ms]">{children}</div>}
       </div>
     </section>
   );
 }
 
 /** Empty list: say what will appear here and what to do meanwhile. */
-export function EmptyState({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
+export function EmptyState({ title, body, action }: { icon?: React.ElementType; title: string; body: string; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-6 border-y border-border py-10 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-6 rounded-3xl border border-dashed border-line-strong p-8 sm:flex-row sm:items-center sm:justify-between sm:p-10">
       <div className="max-w-xl">
-        <p className="text-xl font-semibold">{title}</p>
-        <p className="mt-2 leading-relaxed text-muted-foreground">{body}</p>
+        <p className="text-lg font-semibold">{title}</p>
+        <p className="mt-1.5 leading-relaxed text-muted-foreground">{body}</p>
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>
@@ -99,20 +68,25 @@ export function EventCard({ event, past = false }: { event: EventItem; past?: bo
   const p = dateParts(event.date);
   const cover = safeHref(event.coverImage);
   return (
-    <Link href={`/events/${event.slug}`} className="group card card-hover flex h-full flex-col overflow-hidden">
-      <div className={cn('relative aspect-[16/9] overflow-hidden dot-field', past && 'grayscale-[60%]')}>
-        {cover && (
+    <Link href={`/events/${event.slug}`} className={cn('group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card transition-colors hover:border-line-strong', past && 'opacity-80 hover:opacity-100')}>
+      <div className="relative aspect-[16/9] overflow-hidden bg-[#2c001e]">
+        {cover ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={cover} alt="" loading="lazy" className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+          <img src={cover} alt="" className="size-full object-cover transition-transform duration-700 group-hover:scale-[1.03]" />
+        ) : (
+          <div className="flex size-full flex-col justify-end bg-gradient-to-br from-[#5e2750] to-[#2c001e] p-5">
+            <span className="text-sm text-white/60">{event.category || 'Event'}</span>
+          </div>
         )}
-        <div className="absolute bottom-0 left-0 bg-brand px-4 py-2 text-brand-foreground">
-          <span className="display text-3xl leading-none">{p.day}</span> <span className="font-semibold">{p.month}</span>
+        <div className="absolute top-3 left-3 rounded-xl bg-black/55 px-3 py-1.5 text-center backdrop-blur-md">
+          <span className="block text-[11px] font-semibold text-brand">{p.month}</span>
+          <span className="block text-lg leading-none font-semibold">{p.day}</span>
         </div>
       </div>
       <div className="flex flex-1 flex-col p-5">
-        <h3 className="text-xl leading-snug font-semibold">{event.title}</h3>
-        {event.summary && <p className="mt-2 line-clamp-2 text-muted-foreground">{event.summary}</p>}
-        <p className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-5 text-sm text-faint">
+        <h3 className="text-lg leading-snug font-semibold transition-colors group-hover:text-brand">{event.title}</h3>
+        {event.summary && <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{event.summary}</p>}
+        <p className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-4 text-sm text-faint">
           <span className="inline-flex items-center gap-1.5">
             <Clock className="size-3.5" aria-hidden="true" />
             {p.weekday}, {p.time}
@@ -160,48 +134,84 @@ function LinkedinIcon(props: React.SVGProps<SVGSVGElement>) {
 
 export { GithubIcon, LinkedinIcon };
 
-/** One person: photo in club colours, name, role, and how much of their code was accepted elsewhere. */
-export function PersonCard({ person, role }: { person: TeamMember; role?: string }) {
-  const linkedin = safeHref(person.linkedin);
-  const href = person.github ? `https://github.com/${person.github}` : linkedin || safeHref(person.website);
-  const subtitle = role ?? person.role;
-  const card = 'group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card';
-  const body = (
-    <>
-      <Portrait name={person.name} photo={safeHref(person.avatar)} github={person.github} className="aspect-square w-full" />
-      <span className="block p-3">
-        <span className="block text-[15px] leading-snug font-semibold text-balance [overflow-wrap:anywhere]">{person.name}</span>
-        {subtitle && <span className="block text-sm text-muted-foreground">{subtitle}</span>}
-        {person.github && person.github !== person.name && <span className="block truncate text-xs text-faint">@{person.github}</span>}
-        {Boolean(person.prCount) && (
-          <span className="mt-1 block text-xs font-semibold text-brand-strong">
-            {person.prCount} merged PR{person.prCount === 1 ? '' : 's'}
-          </span>
+/** Team card: large photo, name, role, and their links. */
+export function MemberCard({ member, compact = false }: { member: Member & { prCount?: number; orgCount?: number }; compact?: boolean }) {
+  const photo = safeHref(member.avatar) || (member.github ? `https://github.com/${member.github}.png?size=480` : '');
+  const linkedin = safeHref(member.linkedin);
+  const website = safeHref(member.website);
+  if (compact) {
+    // Small card for the general Members list: square photo, name, GitHub.
+    const href = member.github ? `https://github.com/${member.github}` : linkedin || website;
+    const body = (
+      <>
+        {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={photo} alt="" loading="lazy" className="aspect-square w-full rounded-xl border border-border object-cover grayscale-[40%] transition duration-500 group-hover:grayscale-0" />
+        ) : (
+          <div className="flex aspect-square w-full items-center justify-center rounded-xl bg-gradient-to-br from-[#5e2750] to-[#2c001e] text-xl font-semibold text-white/70">{initials(member.name)}</div>
         )}
-      </span>
-    </>
-  );
+        <p className="mt-2 truncate text-sm font-medium transition-colors group-hover:text-brand">{member.name}</p>
+        {member.group === 'faculty' && member.role && <p className="truncate text-xs text-muted-foreground">{member.role}</p>}
+        {member.github && <p className="truncate text-xs text-faint">@{member.github}</p>}
+        {Boolean(member.prCount) && (
+          <p className="mt-0.5 text-xs text-brand">
+            {member.prCount} merged PR{member.prCount === 1 ? '' : 's'}
+          </p>
+        )}
+      </>
+    );
+    return href ? (
+      <a href={href} target="_blank" rel="noreferrer" className="group block">
+        {body}
+      </a>
+    ) : (
+      <div className="group">{body}</div>
+    );
+  }
   return (
-    <li className="min-w-0">
-      {href ? (
-        <a href={href} target="_blank" rel="noreferrer" className={cn(card, 'transition-colors hover:border-brand')}>
-          {body}
-        </a>
-      ) : (
-        <div className={card}>{body}</div>
+    <article className="group flex h-full flex-col">
+      <div className="relative overflow-hidden rounded-2xl border border-border bg-card">
+        {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={photo} alt="" loading="lazy" className="aspect-[4/5] w-full object-cover grayscale-[30%] transition duration-500 group-hover:scale-[1.03] group-hover:grayscale-0" />
+        ) : (
+          <div className="flex aspect-[4/5] w-full items-center justify-center bg-gradient-to-br from-[#5e2750] to-[#2c001e] text-4xl font-semibold text-white/70">{initials(member.name)}</div>
+        )}
+        {Boolean(member.prCount) && (
+          <Link href="/oss" className="absolute bottom-3 left-3 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white backdrop-blur-md hover:bg-black/75">
+            {member.prCount} merged PR{member.prCount === 1 ? '' : 's'}
+          </Link>
+        )}
+      </div>
+      <h3 className="mt-4 truncate text-lg font-semibold">{member.name}</h3>
+      {member.role && <p className="truncate text-[15px] text-muted-foreground">{member.role}</p>}
+      {(member.domain || member.batch) && <p className="mt-0.5 truncate text-sm text-faint">{[member.domain, member.batch].filter(Boolean).join(', ')}</p>}
+      {member.bio && <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{member.bio}</p>}
+      {(member.github || linkedin || website) && (
+        <div className="mt-3 flex items-center gap-1 text-faint">
+          {member.github && (
+            <a href={`https://github.com/${member.github}`} target="_blank" rel="noreferrer" className="inline-flex size-9 items-center justify-center rounded-lg transition-colors hover:bg-white/[0.05] hover:text-foreground" aria-label={`${member.name} on GitHub`}>
+              <GithubIcon className="size-[18px]" />
+            </a>
+          )}
+          {linkedin && (
+            <a href={linkedin} target="_blank" rel="noreferrer" className="inline-flex size-9 items-center justify-center rounded-lg transition-colors hover:bg-white/[0.05] hover:text-foreground" aria-label={`${member.name} on LinkedIn`}>
+              <LinkedinIcon className="size-[18px]" />
+            </a>
+          )}
+          {website && (
+            <a href={website} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-sm transition-colors hover:bg-white/[0.05] hover:text-foreground">
+              Website <ArrowUpRight className="size-3.5" aria-hidden="true" />
+            </a>
+          )}
+        </div>
       )}
-      {linkedin && linkedin !== href && (
-        <a href={linkedin} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-sm text-faint hover:text-foreground" aria-label={`${person.name} on LinkedIn`}>
-          <LinkedinIcon className="size-3.5" /> LinkedIn
-        </a>
-      )}
-    </li>
+    </article>
   );
 }
-
 export function RepoStats({ repo }: { repo: RepoInfo }) {
   return (
-    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-faint">
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-faint">
       {repo.language && (
         <span className="inline-flex items-center gap-1.5">
           <span className="size-2.5 rounded-full" style={{ background: LANG_COLORS[repo.language] || '#8b8b8b' }} aria-hidden="true" />
@@ -223,64 +233,58 @@ export function RepoStats({ repo }: { repo: RepoInfo }) {
   );
 }
 
-/** Address of a club project's own page. */
-export const projectPath = (p: Pick<Project, 'name'>) => `/projects/${slugify(p.name)}`;
-
-// Logo colours, in turn, so neighbours always differ.
-const COVERS = ['bg-aubergine text-brand', 'bg-brand text-aubergine', 'bg-plum text-amber'];
-
-/** Club projects as posters: logo (or name) on artwork made from the name, what it is, and live repository numbers. */
-export function ProjectGrid({ projects }: { projects: Project[] }) {
+export function ProjectCard({ project }: { project: Project }) {
+  const gh = project.github;
+  const href = safeHref(project.homepage) || gh?.url || (project.repo ? `https://github.com/${project.repo}` : undefined);
+  const image = safeHref(project.image);
   return (
-    <ul className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
-      {projects.map((p, i) => {
-        const logo = projectLogo(p);
-        return (
-          <li key={p._id}>
-            <Link href={projectPath(p)} className="group flex h-full flex-col">
-              <span className={cn('@container relative flex aspect-[12/8] items-center justify-center overflow-hidden rounded-3xl', COVERS[i % COVERS.length])}>
-                <DotArt seed={p.name} className={cn('absolute inset-0 size-full transition-transform duration-700 ease-out group-hover:scale-[1.18] group-hover:-rotate-6', !logo && 'opacity-35')} />
-                {logo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={logo} alt="" loading="lazy" width={160} height={160} className="relative size-[38cqw] rounded-[9.5cqw] object-cover shadow-[0_1.5rem_3rem_-0.75rem_rgba(0,0,0,0.65)] transition-transform duration-500 ease-out group-hover:scale-110" />
-                ) : (
-                  // Sized so that any name fits on one line.
-                  <span aria-hidden="true" className="display relative leading-none whitespace-nowrap text-cream transition-transform duration-500 ease-out group-hover:scale-105" style={{ fontSize: `${Math.min(26, 128 / p.name.length)}cqw` }}>
-                    {p.name}
-                  </span>
-                )}
-              </span>
-              <h3 className="display mt-6 flex items-center justify-between text-3xl leading-none sm:text-4xl">
-                {p.name}
-                <ArrowUpRight className="size-7 shrink-0 text-faint transition-[transform,color] duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand" aria-hidden="true" />
-              </h3>
-              <p className="mt-3 mb-4 leading-relaxed text-pretty text-muted-foreground">{p.description || p.github?.description}</p>
-              {p.github && (
-                <div className="mt-auto">
-                  <RepoStats repo={p.github} />
-                </div>
+    <article className="card card-hover group relative flex h-full flex-col p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          {image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={image} alt="" className="size-10 rounded-xl object-cover ring-1 ring-line" />
+          ) : (
+            <div className="flex size-10 items-center justify-center rounded-xl border border-line bg-elevated text-brand">
+              <FolderGit2 className="size-5" aria-hidden="true" />
+            </div>
+          )}
+          <div>
+            <h3 className="font-semibold">
+              {href ? (
+                <a href={href} target="_blank" rel="noreferrer" className="after:absolute after:inset-0 group-hover:text-brand">
+                  {project.name}
+                </a>
+              ) : (
+                project.name
               )}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+            </h3>
+            {project.repo && <p className="font-mono text-xs text-faint">{project.repo}</p>}
+          </div>
+        </div>
+        <span className={cn('chip', project.status === 'active' && 'border-brand/30 text-brand')}>{project.status}</span>
+      </div>
+      <p className="mt-4 line-clamp-3 text-sm text-muted-foreground">{project.description || gh?.description}</p>
+      {project.tags.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-1.5">
+          {project.tags.map((t) => (
+            <span key={t} className="chip">
+              {t}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="mt-auto pt-5">{gh && <RepoStats repo={gh} />}</div>
+    </article>
   );
 }
 
-/** Other repositories of the club, on GitHub. */
-export function RepoList({ repos }: { repos: RepoInfo[] }) {
+export function StatTile({ value, label, icon: Icon }: { value: string; label: string; icon?: React.ElementType }) {
   return (
-    <ul className="grid gap-x-10 border-t border-border md:grid-cols-2">
-      {repos.map((r) => (
-        <li key={r.fullName} className="border-b border-border">
-          <a href={r.url} target="_blank" rel="noreferrer" className="group block h-full py-5">
-            <p className="font-mono font-semibold group-hover:text-brand-strong">{r.name}</p>
-            {r.description && <p className="mt-1.5 mb-3 leading-relaxed text-pretty text-muted-foreground">{r.description}</p>}
-            <RepoStats repo={r} />
-          </a>
-        </li>
-      ))}
-    </ul>
+    <div className="card p-5">
+      {Icon && <Icon className="mb-3 size-4 text-brand" aria-hidden="true" />}
+      <p className="text-3xl font-semibold tracking-tight">{value}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{label}</p>
+    </div>
   );
 }

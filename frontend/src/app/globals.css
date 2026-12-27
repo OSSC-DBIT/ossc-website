@@ -6,7 +6,7 @@
 /*
  * OSSC design tokens. Brand: the logo's aubergine + orange (Ubuntu-style).
  * shadcn/ui token names (background, card, primary, muted, accent...) are mapped onto the brand
- * so its components and ours share one palette. Our own extras:
+ * so its components and React Bits effects share one palette. Our own extras:
  *   brand / brand-strong / brand-foreground   the logo orange
  *   plum                                      the logo aubergine
  *   ink / faint / line / line-strong / surface / elevated / bg   legacy names kept as aliases
@@ -21,7 +21,7 @@
   --popover: #1f0f1d;
   --popover-foreground: var(--foreground);
   --primary: #e95420;
-  --primary-foreground: #1a0714;
+  --primary-foreground: #ffffff;
   --secondary: #2c001e;
   --secondary-foreground: var(--foreground);
   --muted: #2a1627;
@@ -35,12 +35,9 @@
 
   --brand: #e95420;
   --brand-strong: #ff6a33;
-  --brand-foreground: #1a0714;
-  --amber: #ffb45e;
-  --cream: #fdf3e7;
+  --brand-foreground: #ffffff;
   --plum: #5e2750;
-  --aubergine: #2c001e;
-  --faint: #9c8897;
+  --faint: #8a7686;
   --line-strong: #523a4e;
   --elevated: #261424;
 
@@ -52,8 +49,7 @@
 }
 
 @theme inline {
-  --font-display: var(--font-funnel-display), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-funnel-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-ubuntu-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-ubuntu-mono), ui-monospace, monospace;
 
   --color-background: var(--background);
@@ -84,9 +80,6 @@
   --color-brand-strong: var(--brand-strong);
   --color-brand-foreground: var(--brand-foreground);
   --color-plum: var(--plum);
-  --color-aubergine: var(--aubergine);
-  --color-amber: var(--amber);
-  --color-cream: var(--cream);
 
   /* Legacy aliases used across existing pages. */
   --color-bg: var(--background);
@@ -102,35 +95,110 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  --animate-rise: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-rise: rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-marquee: marquee 40s linear infinite;
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-shine: shine 6s linear infinite;
+  --animate-border-spin: border-spin 6s linear infinite;
 }
 
 @keyframes rise {
   from {
-    transform: translateY(14px);
+    opacity: 0;
+    transform: translateY(16px);
+    filter: blur(6px);
   }
   to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes word-up {
+  from {
+    transform: translateY(105%);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes blur-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
     transform: none;
   }
 }
 
-/* Scroll reveal (components/fx.tsx Reveal). JavaScript sets data-reveal="wait" only on elements that
-   are still below the screen, so nothing is ever hidden without JavaScript or before hydration. */
-[data-reveal='wait'] {
+/* Scroll reveal (components/fx.tsx Reveal). Hidden start only when JS is running. If the page
+   has not hydrated within 2.5 s (slow device, script error) the content shows anyway. */
+.js [data-reveal] {
   opacity: 0;
-  transform: translateY(18px);
-}
-[data-reveal='in'] {
+  transform: translateY(28px);
+  filter: blur(6px);
   transition:
-    opacity 0.6s cubic-bezier(0.2, 0.7, 0.2, 1),
-    transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+    opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
+    filter 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: reveal-fallback 0.6s ease-out 2.5s forwards;
 }
-
-/* Radius of the dots in .halftone. Registered, so it can be transitioned. */
-@property --dot {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: -1px;
+.js.hydrated [data-reveal] {
+  animation: none;
+}
+@keyframes reveal-fallback {
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+.js [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .js [data-reveal] {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes shine {
+  to {
+    background-position: 200% center;
+  }
+}
+@keyframes border-spin {
+  to {
+    --border-angle: 360deg;
+  }
+}
+@property --border-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
 }
 
 @layer base {
@@ -148,6 +216,7 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+    font-feature-settings: 'ss01', 'cv11';
     text-rendering: optimizeLegibility;
   }
   ::selection {
@@ -181,35 +250,9 @@
   }
 }
 
-/*
- * Halftone fill: a layer of dots that swell until they merge into a solid colour. Put it on an
- * element with `relative isolate overflow-hidden`; it fills on hover, press and keyboard focus.
- */
-@utility halftone {
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: var(--halftone, var(--brand));
-    mask: radial-gradient(circle at center, #000 var(--dot), transparent calc(var(--dot) + 0.7px)) center / 9px 9px;
-    transition: --dot 0.38s cubic-bezier(0.3, 0, 0.2, 1);
-    pointer-events: none;
-  }
-  &:focus-visible::before,
-  &:active::before {
-    --dot: 6.6px;
-  }
-  @media (hover: hover) {
-    &:hover::before {
-      --dot: 6.6px;
-    }
-  }
-}
-
 /* A utility (not a component class) so the variants below can @apply it. */
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-[15px] font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-[15px] font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-200 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 @layer components {
@@ -228,12 +271,10 @@
     @apply inline-flex items-center gap-2 text-sm font-medium text-brand;
   }
   .btn-primary {
-    @apply btn halftone relative isolate overflow-hidden bg-brand font-semibold text-brand-foreground;
-    --halftone: var(--amber);
+    @apply btn bg-brand text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] hover:bg-brand-strong;
   }
   .btn-ghost {
-    @apply btn halftone relative isolate overflow-hidden border border-line-strong bg-transparent text-foreground hover:border-faint;
-    --halftone: color-mix(in oklab, var(--foreground) 16%, var(--background));
+    @apply btn border border-line-strong bg-transparent text-foreground hover:border-faint hover:bg-white/[0.04];
   }
   .btn-danger {
     @apply btn border border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20;
@@ -247,73 +288,32 @@
   .label {
     @apply mb-1.5 block text-sm font-medium text-foreground;
   }
+  .grid-bg {
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 100%);
+  }
   .glow {
     background:
       radial-gradient(60rem 30rem at 50% -8rem, rgba(233, 84, 32, 0.22), transparent 70%),
       radial-gradient(50rem 30rem at 85% 0%, rgba(94, 39, 80, 0.55), transparent 70%);
   }
-  /* Large headings: round and heavy like the letters in the club banner. */
-  .display {
-    font-family: var(--font-display);
-    font-weight: 800;
-    letter-spacing: -0.022em;
+  .noise {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+    opacity: 0.04;
+    mix-blend-mode: overlay;
   }
-  /*
-   * Colour blocks. Each redefines the tokens, so everything placed inside keeps working:
-   * .dusk is the aubergine behind the logo, .flame the orange in its letters.
-   */
-  .dusk {
-    --background: #2c001e;
-    --card: #3a0d2c;
-    --elevated: #451338;
-    --muted-foreground: #cdb9c7;
-    --faint: #b59cad;
-    --border: #572848;
-    --line-strong: #80506f;
-    background-color: var(--background);
-    color: var(--foreground);
-  }
-  .flame {
-    --background: #e95420;
-    --foreground: #1a0714;
-    --muted-foreground: #2c0a1a;
-    --faint: #2c0a1a;
-    --border: #c8420f;
-    --line-strong: #8f2c08;
-    --brand: #1a0714;
-    --brand-strong: #1a0714;
-    --brand-foreground: #fdf3e7;
-    --amber: #5e2750;
-    --cream: #1a0714;
-    background-color: var(--background);
-    color: var(--foreground);
-  }
-  /* Text drawn in banner dots. Decorative only. */
-  .dot-text {
-    background: radial-gradient(circle, currentColor 32%, transparent 36%) 0 0 / 9px 9px;
+  .text-gradient {
+    background: linear-gradient(180deg, #ffffff 35%, #d9c8d4);
     -webkit-background-clip: text;
     background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: transparent;
   }
-  /* Still dot texture for places without a photo. */
-  .dot-field {
-    background:
-      radial-gradient(circle, color-mix(in oklab, var(--brand) 70%, transparent) 24%, transparent 28%) 0 0 / 9px 9px,
-      linear-gradient(140deg, var(--plum), var(--aubergine));
-  }
-  /* Photo frame: natural colours, a slow zoom when its card is pointed at. */
-  .photo {
-    @apply relative overflow-hidden bg-elevated;
-  }
-  .photo img {
-    transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
-  }
-  .group:hover .photo img,
-  .group:focus-visible .photo img {
-    transform: scale(1.04);
-  }
-  .link {
-    @apply font-medium underline decoration-line-strong decoration-2 underline-offset-[6px] transition-colors hover:decoration-brand;
+  .display {
+    font-variation-settings: 'wdth' 82;
+    letter-spacing: -0.035em;
   }
   .prose-ossc {
     @apply space-y-4 leading-relaxed whitespace-pre-line text-muted-foreground;
@@ -321,35 +321,5 @@
   /* Thin divided list rows (tracks, FAQ). */
   .rows > * + * {
     @apply border-t border-border;
-  }
-  /* A closing section runs straight into the footer. */
-  main:has(> [data-closing]) + footer {
-    /* Over the footer's own utilities. */
-    margin-top: 0 !important;
-    border-top: 0 !important;
-  }
-  /* Glyph dots swell a little when their row is pointed at. */
-  .glyph circle {
-    transform-box: fill-box;
-    transform-origin: center;
-    transition: transform 0.35s cubic-bezier(0.3, 0, 0.2, 1);
-    transition-delay: calc(var(--i) * 6ms);
-  }
-  .group:hover .glyph circle {
-    transform: scale(1.25);
-  }
-  /* Answers open smoothly where the browser supports it. */
-  details {
-    interpolate-size: allow-keywords;
-  }
-  details::details-content {
-    block-size: 0;
-    overflow: clip;
-    transition:
-      block-size 0.3s cubic-bezier(0.2, 0.7, 0.2, 1),
-      content-visibility 0.3s allow-discrete;
-  }
-  details[open]::details-content {
-    block-size: auto;
   }
 }

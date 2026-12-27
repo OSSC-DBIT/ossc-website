@@ -16,7 +16,7 @@ export default async function PrivacyPage() {
   const s = (await getSettings()) ?? FALLBACK_SETTINGS;
   const discord = safeHref(s.links.discord);
   return (
-    <LegalPage title="Privacy Policy">
+    <LegalPage eyebrow="Legal" title="Privacy Policy">
       <section>
         <h2>1. Who we are</h2>
         <p>

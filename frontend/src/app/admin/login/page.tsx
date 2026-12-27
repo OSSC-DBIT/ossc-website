@@ -42,6 +42,7 @@ export default function LoginPage() {
   return (
     <main id="main" className="relative flex min-h-dvh items-center justify-center overflow-hidden px-5">
       <div className="pointer-events-none absolute inset-0 glow" aria-hidden="true" />
+      <div className="pointer-events-none absolute inset-0 grid-bg" aria-hidden="true" />
       <form onSubmit={submit} className="card relative w-full max-w-sm p-8">
         <div className="flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}

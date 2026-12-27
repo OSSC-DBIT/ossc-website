@@ -1,5 +1,4 @@
 import type { Member, MemberGroup } from './types';
-import { displayName } from './utils';
 
 /** A core member from the GitHub org (GET /api/contributions/core-members). */
 export interface CoreMember {
@@ -29,8 +28,6 @@ export function buildTeam(members: Member[], core: CoreMember[]): Record<MemberG
     if (gh) used.add(gh.login.toLowerCase());
     groups[m.group].push({
       ...m,
-      // Entries imported from GitHub carry the username as name; show the person's real name instead.
-      name: displayName(gh?.name && m.name.toLowerCase() === m.github.toLowerCase() ? gh.name : m.name),
       avatar: m.avatar || gh?.avatarUrl || '',
       prCount: gh?.prCount,
       orgCount: gh?.orgCount,
@@ -41,7 +38,7 @@ export function buildTeam(members: Member[], core: CoreMember[]): Record<MemberG
     if (used.has(c.login.toLowerCase())) continue;
     groups.core.push({
       _id: `gh-${c.login}`,
-      name: displayName(c.name || c.login),
+      name: c.name || c.login,
       role: 'Core member',
       group: 'core',
       domain: '',

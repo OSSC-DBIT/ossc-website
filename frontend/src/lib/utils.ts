@@ -54,18 +54,6 @@ export function safeHref(url: string | undefined | null): string | undefined {
 /** The OSSC Journal, the club's blog (repository OSSC-DBIT/ossc-journal). */
 export const BLOG_URL = 'https://blog.ossc-dbit.org.in';
 
-/** "Open source projects" -> "open-source-projects", for page addresses. */
-export const slugify = (t: string) =>
-  t
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-
-/** GitHub names typed in capitals read as shouting: "ASHA RAO K" -> "Asha Rao K". */
-export const displayName = (name: string) =>
-  /[a-z]/.test(name) || !/[A-Z]{3}/.test(name) ? name : name.replace(/[A-Z]+/g, (w) => w[0] + w.slice(1).toLowerCase());
-
 const TITLE = /^(?:(?:dr|mr|mrs|ms|prof)\.?\s+)+/i;
 
 /** First name for small cards; a name with a title is kept whole ("Dr Asha Rao"). */
