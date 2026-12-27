@@ -2,13 +2,13 @@ import { safeHref } from '@/lib/utils';
 import type { TeamMember } from '@/lib/team';
 import { Portrait } from './Portrait';
 
-/** Faculty leads: larger than any other person on the site, on the club's aubergine. */
+/** Faculty leads: larger than any other person on the site. */
 export function FacultyCards({ people }: { people: TeamMember[] }) {
   return (
     <ul className="grid gap-5 lg:grid-cols-2">
       {people.map((m) => {
         const href = safeHref(m.linkedin) || safeHref(m.website) || (m.github ? `https://github.com/${m.github}` : undefined);
-        const card = 'group dusk flex h-full items-center gap-5 rounded-3xl border border-border p-4 sm:gap-8 sm:p-5';
+        const card = 'group lit flex h-full items-center gap-5 rounded-3xl p-4 sm:gap-8 sm:p-5';
         const body = (
           <>
             <Portrait name={m.name} photo={safeHref(m.avatar)} github={m.github} className="size-32 shrink-0 rounded-2xl sm:size-52" />
@@ -22,7 +22,7 @@ export function FacultyCards({ people }: { people: TeamMember[] }) {
         return (
           <li key={m._id}>
             {href ? (
-              <a href={href} target="_blank" rel="noreferrer" className={`${card} transition-colors hover:border-brand`}>
+              <a href={href} target="_blank" rel="noreferrer" className={card}>
                 {body}
               </a>
             ) : (

@@ -42,7 +42,7 @@ export default async function TrackPage(props: Props) {
   return (
     <>
       <PageHero title={track.title} intro={track.description} trail={[{ href: '/#tracks', label: 'Tracks' }]} path={`/tracks/${track.slug}`}>
-        <SiteLink href="/apply" className="btn-primary px-7 py-3.5 text-lg">
+        <SiteLink href="/apply" className="btn-primary px-7 py-3 text-base">
           {openDrives(settings).any ? 'Apply to OSSC' : 'How to join'}
         </SiteLink>
       </PageHero>

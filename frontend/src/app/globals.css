@@ -21,7 +21,7 @@
   --popover: #1f0f1d;
   --popover-foreground: var(--foreground);
   --primary: #e95420;
-  --primary-foreground: #1a0714;
+  --primary-foreground: #ffffff;
   --secondary: #2c001e;
   --secondary-foreground: var(--foreground);
   --muted: #2a1627;
@@ -35,7 +35,7 @@
 
   --brand: #e95420;
   --brand-strong: #ff6a33;
-  --brand-foreground: #1a0714;
+  --brand-foreground: #ffffff;
   --amber: #ffb45e;
   --cream: #fdf3e7;
   --plum: #5e2750;
@@ -114,6 +114,16 @@
   }
 }
 
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
 @keyframes nav-progress {
   from {
     clip-path: inset(0 88% 0 0);
@@ -138,13 +148,6 @@
   transition:
     opacity 0.6s cubic-bezier(0.2, 0.7, 0.2, 1),
     transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-/* Radius of the dots in .halftone. Registered, so it can be transitioned. */
-@property --dot {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: -1px;
 }
 
 @layer base {
@@ -195,35 +198,9 @@
   }
 }
 
-/*
- * Halftone fill: a layer of dots that swell until they merge into a solid colour. Put it on an
- * element with `relative isolate overflow-hidden`; it fills on hover, press and keyboard focus.
- */
-@utility halftone {
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: var(--halftone, var(--brand));
-    mask: radial-gradient(circle at center, #000 var(--dot), transparent calc(var(--dot) + 0.7px)) center / 9px 9px;
-    transition: --dot 0.38s cubic-bezier(0.3, 0, 0.2, 1);
-    pointer-events: none;
-  }
-  &:focus-visible::before,
-  &:active::before {
-    --dot: 6.6px;
-  }
-  @media (hover: hover) {
-    &:hover::before {
-      --dot: 6.6px;
-    }
-  }
-}
-
 /* A utility (not a component class) so the variants below can @apply it. */
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-[15px] font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-[15px] font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-200 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 @layer components {
@@ -242,12 +219,10 @@
     @apply inline-flex items-center gap-2 text-sm font-medium text-brand;
   }
   .btn-primary {
-    @apply btn halftone relative isolate overflow-hidden bg-brand font-semibold text-brand-foreground;
-    --halftone: var(--amber);
+    @apply btn bg-brand text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] hover:bg-brand-strong;
   }
   .btn-ghost {
-    @apply btn halftone relative isolate overflow-hidden border border-line-strong bg-transparent text-foreground hover:border-faint;
-    --halftone: color-mix(in oklab, var(--foreground) 16%, var(--background));
+    @apply btn border border-line-strong bg-transparent text-foreground hover:border-faint hover:bg-white/[0.04];
   }
   .btn-danger {
     @apply btn border border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20;
@@ -272,35 +247,77 @@
     font-weight: 800;
     letter-spacing: -0.022em;
   }
-  /*
-   * Colour blocks. Each redefines the tokens, so everything placed inside keeps working:
-   * .dusk is the aubergine behind the logo, .flame the orange in its letters.
-   */
-  .dusk {
-    --background: #2c001e;
-    --card: #3a0d2c;
-    --elevated: #451338;
-    --muted-foreground: #cdb9c7;
-    --faint: #b59cad;
-    --border: #572848;
-    --line-strong: #80506f;
-    background-color: var(--background);
-    color: var(--foreground);
+  .grid-bg {
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 100%);
   }
-  .flame {
-    --background: #e95420;
-    --foreground: #1a0714;
-    --muted-foreground: #2c0a1a;
-    --faint: #2c0a1a;
-    --border: #c8420f;
-    --line-strong: #8f2c08;
-    --brand: #1a0714;
-    --brand-strong: #1a0714;
-    --brand-foreground: #fdf3e7;
-    --amber: #5e2750;
-    --cream: #1a0714;
-    background-color: var(--background);
-    color: var(--foreground);
+  .noise {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+    opacity: 0.04;
+  }
+  .text-gradient {
+    background: linear-gradient(180deg, #ffffff 35%, #d9c8d4);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  /* Raised card with the pointer's light on its face and edge, like the bento cards (MagicBento).
+     components/site/Lights.tsx moves the light. */
+  .lit {
+    position: relative;
+    isolation: isolate;
+    background: linear-gradient(180deg, #24111f 0%, #190b17 100%);
+    box-shadow:
+      0 24px 48px -28px rgba(0, 0, 0, 0.85),
+      0 8px 18px -12px rgba(0, 0, 0, 0.6);
+  }
+  .lit::before,
+  .lit::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .lit::before {
+    z-index: -1;
+    opacity: 0;
+    background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 0), rgba(233, 84, 32, 0.16), transparent 70%);
+    transition: opacity 0.25s;
+  }
+  .lit::after {
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    transition: border-color 0.25s;
+  }
+  @media (hover: hover) {
+    .lit:hover::before {
+      opacity: 1;
+    }
+    .lit:hover::after {
+      border-color: rgba(233, 84, 32, 0.7);
+    }
+  }
+  /* Endless strips. Only a transform moves, so the graphics chip does the work. */
+  .marquee-track {
+    animation: marquee var(--seconds, 60s) linear infinite;
+    will-change: transform;
+  }
+  .marquee:hover .marquee-track,
+  .marquee:focus-within .marquee-track {
+    animation-play-state: paused;
+  }
+  .spin-slow {
+    animation: spin-slow 24s linear infinite;
+    will-change: transform;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .marquee-track,
+    .spin-slow {
+      animation: none;
+    }
   }
   /* Text drawn in banner dots. Decorative only. */
   .dot-text {
@@ -344,12 +361,6 @@
     animation:
       nav-progress 4s cubic-bezier(0.1, 0.8, 0.2, 1) forwards,
       nav-pulse 0.9s ease-in-out infinite alternate;
-  }
-  /* A closing section runs straight into the footer. */
-  main:has(> [data-closing]) + footer {
-    /* Over the footer's own utilities. */
-    margin-top: 0 !important;
-    border-top: 0 !important;
   }
   /* Glyph dots swell a little when their row is pointed at. */
   .glyph circle {

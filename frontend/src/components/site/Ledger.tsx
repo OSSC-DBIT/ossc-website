@@ -10,7 +10,7 @@ export function OrgLedger({ orgs, people }: { orgs: ContributionOrg[]; people: P
     <ul className="border-t border-border">
       {orgs.map((o) => (
         <li key={o.login} className="border-b border-border">
-          <a href={o.url} target="_blank" rel="noreferrer" className="group halftone relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 overflow-hidden py-4 transition-[padding] duration-300 [--halftone:var(--elevated)] sm:grid-cols-[auto_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-x-6 sm:hover:px-5">
+          <a href={o.url} target="_blank" rel="noreferrer" className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-lg py-4 transition-[padding,background-color] duration-200 hover:bg-elevated sm:grid-cols-[auto_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-x-6 sm:hover:px-5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={o.avatarUrl} alt="" loading="lazy" width={44} height={44} className="size-11 rounded-lg bg-white" />
             <span className="min-w-0">
