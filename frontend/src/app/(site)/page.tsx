@@ -1,17 +1,20 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { ArrowUpRight, ChevronDown } from 'lucide-react';
+import { SiteLink } from '@/components/site/SiteLink';
+import { ArrowUpRight, Plus } from 'lucide-react';
 import { getContributions, getCoreMembers, getEvents, getMembers, getProjects, getSettings } from '@/lib/server-api';
-import { buildTeam, type TeamMember } from '@/lib/team';
+import { buildTeam } from '@/lib/team';
 import { openDrives } from '@/lib/recruitment';
 import { FALLBACK_SETTINGS } from '@/lib/fallback';
-import { formatDateTime, safeHref } from '@/lib/utils';
-import { EventCard, ProjectCard } from '@/components/site/ui';
-import { AuroraBackground, Counter, Reveal } from '@/components/fx';
-import { OrgMarquee } from '@/components/site/OrgMarquee';
-import { ActivityPanel } from '@/components/site/ActivityPanel';
-import { ClubBadge, ClubBento, MottoBand, TeamStrip, TracksMenu } from '@/components/site/HomeEffects';
-import Magnet from '@/components/Magnet';
+import { byReach, getTracks, trackHighlights } from '@/lib/tracks';
+import { BLOG_URL, formatDateTime, safeHref } from '@/lib/utils';
+import { EventCard, Heading, PersonCard, ProjectGrid, Section } from '@/components/site/ui';
+import { Counter, Reveal } from '@/components/fx';
+import { DotGlyph } from '@/components/site/DotGlyph';
+import { FacultyCards } from '@/components/site/FacultyCards';
+import { HalftoneField } from '@/components/site/HalftoneField';
+import { JoinSteps } from '@/components/site/JoinSteps';
+import { OrgLedger, RecentMerges, peopleOf } from '@/components/site/Ledger';
+import { PullRequestDots } from '@/components/site/PullRequestDots';
 import { JsonLd } from '@/components/site/JsonLd';
 import { buildFaqs, faqLd, organizationLd, pageMeta } from '@/lib/seo';
 
@@ -26,36 +29,6 @@ export const metadata: Metadata = {
   title: { absolute: TITLE },
 };
 
-/** Section title: one statement with a quieter follow-on sentence. */
-function Heading({ title, lead, id, aside }: { title: string; lead?: string; id?: string; aside?: React.ReactNode }) {
-  return (
-    <div className="mb-10 flex flex-col gap-5 sm:mb-14 sm:flex-row sm:items-end sm:justify-between">
-      <h2 id={id} className="display max-w-3xl text-[2rem] leading-[1.08] font-semibold text-balance sm:text-5xl">
-        {title}
-        {lead && <span className="text-muted-foreground"> {lead}</span>}
-      </h2>
-      {aside}
-    </div>
-  );
-}
-
-function TextLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-[15px] font-medium text-foreground underline decoration-border underline-offset-[6px] transition-colors hover:decoration-brand">
-      {children}
-    </Link>
-  );
-}
-
-const monthYear = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '');
-
-const toPerson = (m: TeamMember, fallbackRole: string) => ({
-  image: m.avatar || (m.github ? `https://github.com/${m.github}.png?size=200` : '/logo.jpg'),
-  name: m.name,
-  role: m.role || fallbackRole,
-  url: m.github ? `https://github.com/${m.github}` : undefined,
-});
-
 export default async function HomePage() {
   const [settingsRaw, upcoming, members, coreMembers, contributions, projects] = await Promise.all([
     getSettings(),
@@ -67,300 +40,292 @@ export default async function HomePage() {
   ]);
   const s = settingsRaw ?? FALLBACK_SETTINGS;
   const team = buildTeam(members, coreMembers);
-  const core = team.core;
   const drives = openDrives(s);
   const open = drives.any;
   const faqs = buildFaqs(s, open);
   // Members first; when only the core team is recruiting, the page is about that.
   const coreDrive = drives.core && !drives.members;
   const applyHref = open ? `/apply?kind=${coreDrive ? 'core' : 'members'}` : '/apply';
-  const applyLabel = coreDrive ? 'Apply for the core team' : 'Apply to OSSC';
+  const applyLabel = coreDrive ? 'Apply for the core team' : open ? 'Apply to OSSC' : 'How to join';
   const deadline = coreDrive ? s.coreRecruitment.closesAt : drives.members ? s.recruitment.closesAt : '';
   const featured = projects.filter((p) => p.featured).slice(0, 6);
   const discord = safeHref(s.links.discord);
-  const orgs = (contributions?.organizations ?? []).filter((o) => o.type === 'Organization');
-  const hasActivity = Boolean(contributions && contributions.totals.prs > 0);
+  const orgs = byReach(contributions);
+  const tracks = getTracks(s);
+  // The track pages show the ones about a track.
+  const highlights = s.highlights.filter((h) => h.title && !tracks.some((t) => trackHighlights(t, [h]).length));
+  const connect = [
+    { title: 'Discord', href: discord, body: 'Ask when you are stuck, and hear about drives and events first.' },
+    { title: 'GitHub', href: safeHref(s.links.github), body: 'Every club project in the open. Pick an issue and send a pull request.' },
+    { title: 'The OSSC Journal', href: BLOG_URL, body: 'Essays, tutorials and project notes written by members.' },
+    { title: 'LinkedIn', href: safeHref(s.links.linkedin), body: 'News from the club and the people in it.' },
+    { title: 'Instagram', href: safeHref(s.links.instagram), body: 'Photos from sessions and events.' },
+    { title: 'YouTube', href: safeHref(s.links.youtube), body: 'Recordings from the club.' },
+  ].filter((l) => l.href);
+  const status = open
+    ? drives.members && drives.core
+      ? 'Applications are open for members and the core team'
+      : coreDrive
+        ? 'Core team applications are open'
+        : 'Applications are open'
+    : 'Applications open with the next drive';
 
-  // Achievements: what admins record in Site content, then open-source milestones taken from
-  // real merged pull requests (the most-followed organizations members have contributed to).
-  const recorded = (s.achievements ?? []).map((a) => ({ title: a.title, body: a.description, date: a.date, href: safeHref(a.link) }));
-  const milestones = [...orgs]
-    .sort((a, b) => b.followers - a.followers)
-    .slice(0, Math.max(0, 6 - recorded.length))
-    .map((o) => ({
-      title: `Merged code into ${o.name}`,
-      body: `${o.prCount} pull request${o.prCount === 1 ? '' : 's'} accepted, by ${o.contributors.map((c) => `@${c}`).join(', ')}.`,
-      date: monthYear(o.lastMergedAt),
-      href: o.url,
-    }));
-  const achievements = [...recorded, ...milestones];
-
-  // About the club, as a compact bento grid: who we are, two numbers, the mission.
-  const stat = (st: { value: string; label: string }) => ({
-    content: (
-      <div className="flex h-full flex-col justify-between p-6 sm:p-7">
-        <p className="text-sm text-muted-foreground">{st.label}</p>
-        <p className="display text-5xl font-semibold sm:text-6xl">
-          <Counter value={st.value} />
-        </p>
-      </div>
-    ),
-  });
-  const bento = [
-    {
-      colSpan: 2,
-      rowSpan: 2,
-      content: (
-        <div className="flex h-full flex-col justify-between gap-8 p-7 sm:p-9">
-          <ClubBadge text="OPEN SOURCE STUDENTS CLUB * DBIT * " />
-          <div>
-            <h3 className="display text-3xl leading-tight font-semibold sm:text-4xl">{s.name}</h3>
-            <p className="mt-4 max-w-md text-[15px] leading-relaxed text-muted-foreground">{s.about}</p>
-          </div>
-        </div>
-      ),
-    },
-    ...s.stats.slice(0, 2).map(stat),
-    {
-      colSpan: 2,
-      content: (
-        <div className="flex h-full flex-col justify-between gap-4 p-6 sm:p-7">
-          <p className="text-sm text-muted-foreground">Mission</p>
-          <p className="text-[17px] leading-relaxed text-pretty text-foreground/90">{s.mission}</p>
-        </div>
-      ),
-    },
-  ];
   return (
     <>
       <JsonLd data={organizationLd(s)} />
       <JsonLd data={faqLd(faqs)} />
-      {/* Hero */}
-      <section className="relative -mt-[4.25rem] overflow-hidden pt-[4.25rem]">
-        <AuroraBackground />
-        <div className="container-x relative flex flex-col items-center pt-16 pb-20 text-center sm:pt-28 sm:pb-24">
-          <Link
-            href="/apply"
-            className="inline-flex animate-rise items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-sm text-muted-foreground backdrop-blur-md transition-colors hover:border-white/20 hover:text-foreground"
-          >
-            <span className={open ? 'size-2 rounded-full bg-[#4ade80] shadow-[0_0_10px_#4ade80]' : 'size-2 rounded-full bg-faint'} aria-hidden="true" />
-            {open ? (drives.members && drives.core ? 'Applications are open for members and the core team' : coreDrive ? 'Core team applications are open' : 'Applications are open for this drive') : 'Applications open with the next drive'}
-          </Link>
 
-          <h1 className="display mt-8 max-w-4xl animate-rise text-[2.75rem] leading-[0.98] font-semibold text-balance text-gradient [animation-delay:80ms] sm:text-7xl lg:text-[5.75rem]">
-            {s.heroTitle}
-          </h1>
-
-          <p className="mt-7 max-w-2xl animate-rise text-lg leading-relaxed text-pretty text-muted-foreground [animation-delay:160ms] sm:text-xl">
-            {s.heroSubtitle}
-          </p>
-
-          <div className="mt-10 flex w-full animate-rise flex-col items-stretch justify-center gap-3 [animation-delay:240ms] sm:w-auto sm:flex-row sm:items-center">
-            <Magnet padding={50} magnetStrength={5} wrapperClassName="w-full sm:w-auto" innerClassName="w-full sm:w-auto">
-              <Link href={applyHref} className="btn-primary w-full px-7 py-3 text-base sm:w-auto">
-                {applyLabel}
-              </Link>
-            </Magnet>
-            {drives.members && drives.core && (
-              <Link href="/apply?kind=core" className="btn-ghost px-7 py-3 text-base">
-                Join the core team
-              </Link>
-            )}
-            <Link href="/oss" className="btn-ghost px-7 py-3 text-base">
-              See what members ship
-            </Link>
-          </div>
-          {deadline && <p className="mt-4 text-sm text-faint">Applications close {formatDateTime(deadline)} IST</p>}
-
-          {hasActivity && contributions && (
-            <div className="mt-16 w-full animate-[rise_1s_cubic-bezier(0.2,0.7,0.2,1)_both] [animation-delay:380ms] sm:mt-20">
-              <ActivityPanel data={contributions} />
+      <section data-field className="relative isolate -mt-16 overflow-hidden pt-16">
+        <HalftoneField className="max-sm:h-[88vw]" />
+        <div className="container-x pt-14 pb-16 sm:pt-16 sm:pb-24">
+          {/* The dots in HalftoneField spell the club name here. */}
+          <div data-stage aria-hidden="true" className="h-[27vw] max-h-[21rem] w-full max-w-[71rem]" />
+          <div className="mt-12 grid gap-8 sm:mt-16 lg:grid-cols-[1.25fr_1fr] lg:items-end lg:gap-16">
+            <h1 className="animate-rise">
+              <span className="block text-lg font-medium text-amber">Open Source Students Club at DBIT, Bangalore</span>
+              <span className="display mt-4 block text-[2.75rem] leading-[0.96] text-balance text-cream sm:text-7xl">{s.heroTitle}</span>
+            </h1>
+            <div className="animate-rise [animation-delay:80ms]">
+              <p className="max-w-lg text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">{s.heroSubtitle}</p>
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                <SiteLink eager href={applyHref} className="btn-primary px-7 py-3.5 text-lg">
+                  {applyLabel}
+                </SiteLink>
+                {drives.members && drives.core ? (
+                  <SiteLink href="/apply?kind=core" className="btn-ghost px-7 py-3.5 text-lg">
+                    Join the core team
+                  </SiteLink>
+                ) : (
+                  <SiteLink href="/oss" className="btn-ghost px-7 py-3.5 text-lg">
+                    See what members ship
+                  </SiteLink>
+                )}
+              </div>
+              <p className="mt-5 flex items-center gap-2.5 text-[15px] text-muted-foreground">
+                <span aria-hidden="true" className={open ? 'size-2.5 shrink-0 rounded-full bg-[#4ade80]' : 'size-2.5 shrink-0 rounded-full bg-faint'} />
+                {status}
+                {deadline && `, until ${formatDateTime(deadline)} IST`}
+              </p>
             </div>
-          )}
+          </div>
         </div>
       </section>
 
-      {/* Organizations, as a logo wall */}
-      {orgs.length > 0 && (
-        <section aria-labelledby="orgs-title" className="border-y border-border bg-[#1a0b18]">
-          <div className="container-x flex flex-col items-center justify-between gap-2 py-5 text-center sm:flex-row sm:text-left">
-            <h2 id="orgs-title" className="text-[15px] text-muted-foreground">
-              Members have merged code into these organizations
-            </h2>
-            <TextLink href="/oss">All {orgs.length} organizations</TextLink>
-          </div>
-          <div className="border-t border-border">
-            <OrgMarquee orgs={orgs.map((o) => ({ name: o.name, avatarUrl: o.avatarUrl, url: o.url }))} />
-          </div>
-        </section>
-      )}
-
-      {/* About the club */}
-      <section id="about" aria-labelledby="about-title" className="container-x scroll-mt-24 pt-24 sm:pt-32">
-        <Heading id="about-title" title="About the club." lead="Students who would rather build than watch slides." />
-        <Reveal>
-          <ClubBento items={bento} />
-        </Reveal>
-      </section>
-
-      {/* Tracks */}
-      {s.domains.length > 0 && (
-        <section aria-labelledby="tracks-title" className="pt-24 sm:pt-32">
+      {/* The proof: merged pull requests, from GitHub */}
+      {contributions && contributions.totals.prs > 0 && (
+        <section aria-labelledby="merged" className="dusk py-20 sm:py-28">
           <div className="container-x">
-            <Heading id="tracks-title" title="What we work on." />
-          </div>
-          <TracksMenu tracks={s.domains.map((d) => ({ title: d.title, tags: d.tags }))} />
-        </section>
-      )}
-      <MottoBand words={['Learn.', 'Build.', 'Share.', 'Grow.']} />
-
-      {/* Achievements */}
-      {(achievements.length > 0 || hasActivity) && (
-        <section aria-labelledby="achievements" className="container-x pb-24 sm:pb-32">
-          <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20">
-            <div className="lg:sticky lg:top-28 lg:self-start">
-              <h2 id="achievements" className="display text-[2rem] leading-[1.08] font-semibold text-balance sm:text-5xl">
-                Achievements.
-                <span className="text-muted-foreground"> Code that made it upstream.</span>
-              </h2>
-              {contributions && hasActivity && (
-                <dl className="mt-10 grid grid-cols-3 gap-px overflow-hidden rounded-2xl border border-border bg-border">
-                  {[
-                    ['Merged PRs', contributions.totals.prs],
-                    ['Organizations', contributions.totals.orgs],
-                    ['Contributors', contributions.totals.contributors],
-                  ].map(([label, value]) => (
-                    <div key={String(label)} className="bg-card p-5">
-                      <dt className="text-xs text-muted-foreground sm:text-sm">{label}</dt>
-                      <dd className="display mt-2 text-3xl font-semibold sm:text-4xl">
-                        <Counter value={String(value)} />
-                      </dd>
+            <h2 id="merged" className="display max-w-5xl text-[2.6rem] leading-[1.02] text-balance sm:text-7xl">
+              <Counter value={contributions.totals.prs} className="text-brand" /> pull requests merged across {contributions.totals.orgs} open source organizations.
+            </h2>
+            <dl className="mt-8 flex flex-wrap gap-x-10 gap-y-3 text-lg">
+              {[
+                [contributions.totals.contributors, 'members with merged code'],
+                [projects.length, 'club projects'],
+                [tracks.length, 'tracks'],
+              ].map(
+                ([value, label]) =>
+                  Boolean(value) && (
+                    <div key={label} className="flex items-baseline gap-2">
+                      <dd className="display text-2xl">{value}</dd>
+                      <dt className="order-last text-muted-foreground">{label}</dt>
                     </div>
-                  ))}
-                </dl>
+                  ),
               )}
-              <div className="mt-6">
-                <TextLink href="/oss">Every contribution, by organization and member</TextLink>
-              </div>
+            </dl>
+            <div className="mt-16">
+              <PullRequestDots weeks={contributions.weekly ?? []} />
             </div>
-
-            <ol className="relative border-l border-border pl-8">
-              {achievements.map((a, i) => {
-                const body = (
-                  <>
-                    <span className="absolute top-1.5 -left-[2.4rem] size-3 rounded-full border-2 border-brand bg-background transition-colors group-hover:bg-brand" aria-hidden="true" />
-                    {a.date && <p className="text-sm text-faint">{a.date}</p>}
-                    <h3 className="mt-1 text-lg font-semibold transition-colors group-hover:text-brand">
-                      {a.title}
-                      {a.href && <ArrowUpRight className="ml-1 inline size-4 opacity-50" aria-hidden="true" />}
-                    </h3>
-                    {a.body && <p className="mt-1.5 leading-relaxed text-muted-foreground">{a.body}</p>}
-                  </>
-                );
-                return (
-                  <li key={`${a.title}-${i}`} className="relative pb-9 last:pb-0">
-                    <Reveal delay={i * 0.05}>
-                      {a.href ? (
-                        <a href={a.href} target="_blank" rel="noreferrer" className="group block">
-                          {body}
-                        </a>
-                      ) : (
-                        <div className="group">{body}</div>
-                      )}
-                    </Reveal>
-                  </li>
-                );
-              })}
-            </ol>
+            <div className="mt-20">
+              <h3 className="mb-5 text-xl font-semibold">Latest merges</h3>
+              <RecentMerges items={(contributions.recent ?? []).slice(0, 5)} />
+            </div>
+            {orgs.length > 0 && (
+              <Reveal className="mt-20">
+                <h3 className="mb-5 text-xl font-semibold">Where the code went</h3>
+                <OrgLedger orgs={orgs.slice(0, 6)} people={peopleOf(contributions)} />
+                <SiteLink href="/oss" className="link mt-6 inline-block">
+                  Every contribution, by organization and member
+                </SiteLink>
+              </Reveal>
+            )}
           </div>
         </section>
       )}
 
-      {/* Projects marked for the home page in Admin > Projects */}
-      {featured.length > 0 && (
-        <section aria-labelledby="projects" className="container-x pb-24 sm:pb-32">
-          <Heading id="projects" title="Club projects." lead="Built in public, by students." aside={<TextLink href="/oss#projects">All projects</TextLink>} />
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {featured.map((p) => (
-              <ProjectCard key={p._id} project={p} />
+      {s.about && (
+        <Section id="mission" title="Why we exist" lead={s.about} className="container-x py-28 sm:py-40">
+          <div className="grid gap-10 sm:grid-cols-2 sm:gap-14">
+            {[
+              ['Mission', s.mission],
+              ['Vision', s.vision],
+            ].map(
+              ([title, text]) =>
+                text && (
+                  <div key={title}>
+                    <h3 className="font-semibold text-amber">{title}</h3>
+                    <p className="mt-3 text-lg leading-relaxed text-pretty text-muted-foreground">{text}</p>
+                  </div>
+                ),
+            )}
+          </div>
+          <p className="display mt-12 text-3xl leading-[1.35] sm:text-4xl">
+            <span className="bg-brand box-decoration-clone px-2.5 py-1 text-brand-foreground">Learn, build, share, grow.</span>
+          </p>
+        </Section>
+      )}
+
+      {s.achievements.length > 0 && (
+        <section aria-labelledby="achievements" className="container-x pb-28 sm:pb-40">
+          <Heading id="achievements" title="Achievements" />
+          <ul className="grid gap-x-10 gap-y-8 border-t border-border pt-8 sm:grid-cols-2 lg:grid-cols-3">
+            {s.achievements.map((a) => {
+              const href = safeHref(a.link);
+              return (
+                <li key={`${a.title}-${a.date}`}>
+                  {a.date && <p className="text-sm text-faint">{a.date}</p>}
+                  <h3 className="mt-1 text-xl font-semibold">
+                    {href ? (
+                      <a href={href} target="_blank" rel="noreferrer" className="link">
+                        {a.title}
+                      </a>
+                    ) : (
+                      a.title
+                    )}
+                  </h3>
+                  {a.description && <p className="mt-2 leading-relaxed text-muted-foreground">{a.description}</p>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {tracks.length > 0 && (
+        <section id="tracks" aria-labelledby="tracks-title" className="scroll-mt-16 bg-aubergine pt-20 sm:pt-28">
+          <div className="container-x">
+            <Heading id="tracks-title" title="What we work on" intro="A Linux and Git baseline comes first, then you pick your track." />
+          </div>
+          <ul className="border-t border-plum/60">
+            {tracks.map((t) => (
+              <li key={t.slug} className="border-b border-plum/60 last:border-b-0">
+                <SiteLink href={`/tracks/${t.slug}`} className="group halftone relative isolate block overflow-hidden transition-colors duration-300 focus-visible:text-brand-foreground [@media(hover:hover)]:hover:text-brand-foreground">
+                  <div className="container-x grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-5 gap-y-3 py-7 sm:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-10 sm:py-8">
+                    <DotGlyph kind={t.kind} className="w-full text-brand transition-colors duration-300 group-focus-visible:text-brand-foreground [@media(hover:hover)]:group-hover:text-brand-foreground" />
+                    <h3 className="display text-3xl leading-none text-balance sm:text-5xl">{t.title}</h3>
+                    <span className="col-start-2 leading-relaxed text-pretty opacity-80 sm:col-start-3 sm:text-lg">{t.description}</span>
+                  </div>
+                </SiteLink>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       )}
 
-      {/* Faculty leads */}
-      {team.faculty.length > 0 && (
-        <section aria-labelledby="faculty" className="container-x pb-24 sm:pb-32">
-          <Heading id="faculty" title="Faculty leads." />
-          <TeamStrip people={team.faculty.map((m) => toPerson(m, 'Faculty'))} />
+      {featured.length > 0 && (
+        <section aria-labelledby="projects" className="container-x pt-28 sm:pt-40">
+          <Heading id="projects" title="Built by the club" intro="Projects students maintain in the club's public GitHub organization." action={{ href: '/oss#projects', label: 'All projects' }} />
+          <Reveal>
+            <ProjectGrid projects={featured} />
+          </Reveal>
         </section>
       )}
 
-      {/* Core team */}
-      {core.length > 0 && (
-        <section aria-labelledby="team" className="container-x pb-24 sm:pb-32">
-          <Heading id="team" title="The core team." aside={<TextLink href="/members">All members</TextLink>} />
-          <TeamStrip
-            people={core.map((m) => toPerson(m, 'Core member'))}
-          />
-        </section>
-      )}
-      {/* Events */}
-      <section aria-labelledby="events" className="container-x pb-24 sm:pb-32">
-        <Heading id="events" title="Events." lead={upcoming.length ? undefined : 'The first ones are being planned.'} aside={upcoming.length ? <TextLink href="/events">All events</TextLink> : undefined} />
-        {upcoming.length > 0 ? (
+      {upcoming.length > 0 && (
+        <section aria-labelledby="events" className="container-x pt-28 sm:pt-40">
+          <Heading id="events" title="Coming up" action={{ href: '/events', label: 'All events' }} />
           <div className="grid gap-5 md:grid-cols-3">
             {upcoming.map((e) => (
               <EventCard key={e._id} event={e} />
             ))}
           </div>
-        ) : (
-          <div className="flex flex-col gap-6 rounded-3xl border border-dashed border-line-strong p-8 sm:flex-row sm:items-center sm:justify-between sm:p-10">
-            <p className="max-w-xl text-lg leading-relaxed text-muted-foreground">
-              Workshops, talks and contests will show up here, with a registration link.
-            </p>
-            {discord && (
-              <a href={discord} target="_blank" rel="noreferrer" className="btn-ghost shrink-0">
-                Follow on Discord
-              </a>
-            )}
-          </div>
+        </section>
+      )}
+
+      <Section id="joining" title="How you get in" lead="Five steps from applying to being a confirmed member. Every branch and year is welcome." action={{ href: '/apply', label: open ? 'Apply now' : 'About applying' }} className="container-x pt-28 sm:pt-40">
+        <JoinSteps />
+        {highlights.length > 0 && (
+          <dl className="mt-14 grid gap-x-10 gap-y-8 sm:grid-cols-3">
+            {highlights.map((h) => (
+              <div key={h.title}>
+                <dt className="text-xl font-semibold">{h.title}</dt>
+                <dd className="mt-2 leading-relaxed text-pretty text-muted-foreground">{h.description}</dd>
+              </div>
+            ))}
+          </dl>
         )}
-      </section>
+      </Section>
+
+      {team.faculty.length > 0 && (
+        <section aria-labelledby="faculty" className="container-x pt-28 sm:pt-40">
+          <Heading id="faculty" title="Guided by faculty" intro={s.department} />
+          <FacultyCards people={team.faculty} />
+        </section>
+      )}
+
+      {team.core.length > 0 && (
+        <Section id="team" title="The core team" lead="Students who plan the sessions, review the code and mentor new members." action={{ href: '/members', label: 'All members' }} className="container-x pt-20 sm:pt-28">
+          <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-5">
+            {team.core.map((m) => (
+              <PersonCard key={m._id} person={m} role={/^core member$/i.test(m.role) ? '' : m.role} />
+            ))}
+          </ul>
+        </Section>
+      )}
 
       {/* Questions, answered in plain text for people, search and AI assistants */}
-      <section aria-labelledby="faq" className="container-x pb-24 sm:pb-32">
-        <Heading id="faq" title="Questions." lead="The short answers." />
-        <div className="overflow-hidden rounded-3xl border border-border bg-card">
+      <Section id="faq" title="Good questions" className="container-x pt-28 sm:pt-40">
+        <div className="border-t border-border">
           {faqs.map((f, i) => (
-            <details key={f.q} open={i === 0} className="group border-border [&:not(:first-child)]:border-t">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 px-6 py-5 transition-colors hover:bg-white/[0.02] sm:px-8 [&::-webkit-details-marker]:hidden">
-                <h3 className="text-lg font-semibold">{f.q}</h3>
-                <ChevronDown className="size-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+            <details key={f.q} open={i === 0} className="group border-b border-border">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-6 [&::-webkit-details-marker]:hidden">
+                <h3 className="text-xl font-semibold text-balance">{f.q}</h3>
+                <Plus className="size-6 shrink-0 text-brand transition-transform duration-300 group-open:rotate-45" aria-hidden="true" />
               </summary>
-              <p className="max-w-3xl px-6 pb-6 leading-relaxed text-muted-foreground sm:px-8">{f.a}</p>
+              <p className="max-w-2xl pb-7 text-lg leading-relaxed text-pretty text-muted-foreground">{f.a}</p>
             </details>
           ))}
         </div>
-      </section>
+      </Section>
 
-      {/* Closing call to action */}
-      <section className="container-x">
-        <div className="relative overflow-hidden rounded-[2rem] border border-border px-6 py-16 text-center sm:px-14 sm:py-24">
-          <AuroraBackground intensity={0.6} />
-          <div className="relative mx-auto max-w-2xl">
-            <h2 className="display text-4xl leading-[1.05] font-semibold text-balance sm:text-6xl">{open ? (coreDrive ? 'Help run the club.' : 'Your first pull request starts here.') : 'The next drive is coming.'}</h2>
-            <p className="mx-auto mt-5 max-w-lg text-lg text-muted-foreground">{open ? (coreDrive ? 'Core team positions are open. Members and other DBIT students can apply.' : 'One application per student. Every branch and year is welcome.') : s.recruitment.closedMessage}</p>
-            <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Link href={applyHref} className="btn-primary px-7 py-3 text-base">
-                {applyLabel}
-              </Link>
-              {discord && (
-                <a href={discord} target="_blank" rel="noreferrer" className="btn-ghost inline-flex items-center gap-1.5 px-7 py-3 text-base">
-                  Join the Discord <ArrowUpRight className="size-4" aria-hidden="true" />
+      {connect.length > 0 && (
+        <Section id="connect" title="Stay connected" className="container-x pt-28 sm:pt-40">
+          <ul className="grid gap-x-14 border-t border-border sm:grid-cols-2">
+            {connect.map((l) => (
+              <li key={l.title} className="border-b border-border">
+                <a href={l.href} target="_blank" rel="noopener" className="group block h-full py-6">
+                  <h3 className="flex items-center justify-between text-xl font-semibold group-hover:text-brand-strong">
+                    {l.title} <ArrowUpRight className="size-5 text-faint transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand" aria-hidden="true" />
+                  </h3>
+                  <p className="mt-1.5 leading-relaxed text-pretty text-muted-foreground">{l.body}</p>
                 </a>
-              )}
-            </div>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      <section data-field data-closing aria-labelledby="closing" className="flame relative isolate mt-28 overflow-hidden sm:mt-40">
+        <HalftoneField tone="flame" className="[mask-image:linear-gradient(to_right,transparent,#000_80%)]" />
+        <div className="container-x py-24 sm:py-36">
+          <h2 id="closing" className="display max-w-3xl text-5xl leading-[0.95] text-balance text-cream sm:text-7xl">
+            {open ? (coreDrive ? 'Help run the club' : 'Your first pull request starts here') : 'Come by before the next drive'}
+          </h2>
+          <p className="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">
+            {open ? (coreDrive ? 'Core team positions are open. Members and other DBIT students can apply.' : 'One application per student. Every branch and year is welcome.') : s.recruitment.closedMessage}
+            {s.location && ` We meet at ${s.location}${s.hours ? `, ${s.hours}` : ''}.`}
+          </p>
+          <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+            {(open || !discord) && (
+              <SiteLink href={applyHref} className="btn-primary px-7 py-3.5 text-lg">
+                {applyLabel}
+              </SiteLink>
+            )}
+            {discord && (
+              <a href={discord} target="_blank" rel="noreferrer" className={`${open ? 'btn-ghost' : 'btn-primary'} px-7 py-3.5 text-lg`}>
+                Join the Discord <ArrowUpRight className="size-5" aria-hidden="true" />
+              </a>
+            )}
           </div>
         </div>
       </section>
