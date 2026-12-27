@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
-import type { EventItem, SiteSettings } from './types';
-import { BLOG_URL, safeHref } from './utils';
+import type { EventItem, Project, SiteSettings } from './types';
+import type { TeamMember } from './team';
+import { getTracks } from './tracks';
+import { BLOG_URL, safeHref, slugify } from './utils';
 
 /** The one public address. Staging and local copies point search engines here too. */
 export const SITE_URL = 'https://ossc-dbit.org.in';
 const ORG_ID = `${SITE_URL}/#organization`;
-const DEFAULT_IMAGE = '/banner.jpg';
+const DEFAULT_IMAGE = '/og.png';
 
 /** Full address of a path or link. Links typed by admins may be malformed: those give the home page. */
 export function absolute(path: string) {
@@ -14,13 +16,14 @@ export function absolute(path: string) {
 
 /** Title, description, canonical address and link previews for one public page. */
 export function pageMeta({ title, description, path, image }: { title: string; description: string; path: string; image?: string }): Metadata {
-  const images = [absolute(safeHref(image) || DEFAULT_IMAGE)];
+  const own = safeHref(image);
+  const images = [own ? { url: absolute(own), alt: title } : { url: absolute(DEFAULT_IMAGE), width: 1200, height: 630, alt: 'OSSC, the open source students club at DBIT Bangalore' }];
   return {
     title,
     description,
     alternates: { canonical: absolute(path) },
     openGraph: { type: 'website', siteName: 'OSSC DBIT', locale: 'en_IN', title, description, url: absolute(path), images },
-    twitter: { card: 'summary', title, description, images },
+    twitter: { card: 'summary_large_image', title, description, images },
   };
 }
 
@@ -78,6 +81,51 @@ export function organizationLd(s: SiteSettings) {
   };
 }
 
+export function breadcrumbLd(trail: { name: string; url: string }[]) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [{ name: 'OSSC DBIT', url: `${SITE_URL}/` }, ...trail].map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: c.url })),
+  };
+}
+
+export function projectLd(p: Project) {
+  const repo = p.github?.url || (p.repo ? `https://github.com/${p.repo}` : '');
+  const description = p.description || p.github?.description;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareSourceCode',
+    name: p.name,
+    url: absolute(`/projects/${slugify(p.name)}`),
+    ...(description && { description }),
+    ...(repo && { codeRepository: repo }),
+    ...(p.github?.language && { programmingLanguage: p.github.language }),
+    ...(p.github?.license && { license: `https://spdx.org/licenses/${p.github.license}.html` }),
+    ...(p.github?.topics.length && { keywords: p.github.topics.join(', ') }),
+    author: { '@id': ORG_ID, '@type': 'Organization', name: 'OSSC DBIT', url: `${SITE_URL}/` },
+  };
+}
+
+/** The club with the people who run it, for the members page. */
+export function teamLd(people: TeamMember[]) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    '@id': ORG_ID,
+    name: 'OSSC DBIT',
+    url: `${SITE_URL}/`,
+    member: people.map((m) => ({
+      '@type': 'OrganizationRole',
+      ...(m.role && { roleName: m.role }),
+      member: {
+        '@type': 'Person',
+        name: m.name,
+        ...((m.github || safeHref(m.linkedin)) && { sameAs: [m.github && `https://github.com/${m.github}`, safeHref(m.linkedin)].filter(Boolean) }),
+      },
+    })),
+  };
+}
+
 export function faqLd(faqs: Faq[]) {
   return {
     '@context': 'https://schema.org',
@@ -96,6 +144,7 @@ export function eventLd(e: EventItem, college: string) {
     name: e.title,
     url,
     startDate: e.date,
+    eventStatus: 'https://schema.org/EventScheduled',
     ...(e.endDate && { endDate: e.endDate }),
     ...(e.summary && { description: e.summary }),
     image: [absolute(safeHref(e.coverImage) || DEFAULT_IMAGE)],
@@ -109,13 +158,13 @@ export function eventLd(e: EventItem, college: string) {
 export const ldJson = (data: unknown) => JSON.stringify(data).replace(/</g, '\\u003c');
 
 /** llms.txt: a plain summary of the club for AI assistants (https://llmstxt.org). */
-export function llmsText(s: SiteSettings, faqs: Faq[], events: EventItem[]) {
+export function llmsText(s: SiteSettings, faqs: Faq[], events: EventItem[], projects: Project[] = []) {
   const line = (t: string) => t.replace(/\s+/g, ' ').trim();
   return [
     `# ${s.shortName} DBIT: ${s.name}`,
     `> ${line(`${s.shortName} is the ${s.name} at ${s.college}. ${s.heroSubtitle}`)}`,
     [s.about, s.mission && `Mission: ${s.mission}`, s.department && `Department: ${s.department}`].filter(Boolean).map((t) => line(t as string)).join('\n\n'),
-    s.domains.length ? `## What the club works on\n\n${s.domains.map((d) => `- **${line(d.title)}**: ${line(d.description)}`).join('\n')}` : '',
+    s.domains.length ? `## What the club works on\n\n${getTracks(s).map((d) => `- [${line(d.title)}](${absolute(`/tracks/${d.slug}`)}): ${line(d.description)}`).join('\n')}` : '',
     `## Pages\n\n${[
       ['/', 'Home', 'about the club, achievements, core team and FAQ'],
       ['/oss', 'Open source', 'merged pull requests by members, and club projects'],
@@ -123,6 +172,8 @@ export function llmsText(s: SiteSettings, faqs: Faq[], events: EventItem[]) {
       ['/members', 'Members', 'faculty leads, core team and members'],
       ['/apply', 'Apply', 'recruitment for DBIT students'],
     ].map(([p, t, d]) => `- [${t}](${absolute(p)}): ${d}`).join('\n')}\n- [The OSSC Journal](${BLOG_URL}): the club blog`,
+    projects.length ? `## Club projects\n\n${projects.map((p) => `- [${line(p.name)}](${absolute(`/projects/${slugify(p.name)}`)}): ${line(p.description || p.github?.description || 'A club project')}`).join('\n')}` : '',
+    s.location && `## Where and when\n\n${line([s.location, s.hours].filter(Boolean).join(', '))}, ${line(s.college)}`,
     events.length ? `## Events\n\n${events.slice(0, 20).map((e) => `- [${line(e.title)}](${absolute(`/events/${encodeURIComponent(e.slug)}`)}): ${e.date.slice(0, 10)}${e.summary ? `, ${line(e.summary)}` : ''}`).join('\n')}` : '',
     `## Questions and answers\n\n${faqs.map((f) => `### ${line(f.q)}\n\n${line(f.a)}`).join('\n\n')}`,
   ].filter(Boolean).join('\n\n') + '\n';
