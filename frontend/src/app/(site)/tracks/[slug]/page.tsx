@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { SiteLink } from '@/components/site/SiteLink';
 import { notFound } from 'next/navigation';
 import { getContributions, getGithub, getSettings } from '@/lib/server-api';
 import { byReach, getTracks, trackHighlights, trackRepos } from '@/lib/tracks';
@@ -42,9 +42,9 @@ export default async function TrackPage(props: Props) {
   return (
     <>
       <PageHero title={track.title} intro={track.description} trail={[{ href: '/#tracks', label: 'Tracks' }]} path={`/tracks/${track.slug}`}>
-        <Link href="/apply" className="btn-primary px-7 py-3.5 text-lg">
+        <SiteLink href="/apply" className="btn-primary px-7 py-3.5 text-lg">
           {openDrives(settings).any ? 'Apply to OSSC' : 'How to join'}
-        </Link>
+        </SiteLink>
       </PageHero>
 
       <div className="container-x space-y-28 pt-20 sm:space-y-36 sm:pt-28">
@@ -93,9 +93,9 @@ export default async function TrackPage(props: Props) {
               .filter((t) => t.slug !== track.slug)
               .map((t) => (
                 <li key={t.slug}>
-                  <Link href={`/tracks/${t.slug}`} className="btn-ghost">
+                  <SiteLink href={`/tracks/${t.slug}`} className="btn-ghost">
                     {t.title}
-                  </Link>
+                  </SiteLink>
                 </li>
               ))}
           </ul>

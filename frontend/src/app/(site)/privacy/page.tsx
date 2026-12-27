@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { pageMeta } from '@/lib/seo';
-import Link from 'next/link';
+import { SiteLink } from '@/components/site/SiteLink';
 import { LegalPage } from '@/components/site/LegalPage';
 import { getSettings } from '@/lib/server-api';
 import { FALLBACK_SETTINGS } from '@/lib/fallback';
@@ -85,7 +85,7 @@ export default async function PrivacyPage() {
         <h2>5. Retention and deletion</h2>
         <p>
           Applications from past recruitment drives are kept as club records until the core team deletes them or you do. You can delete each of
-          yours at any time from <Link href="/apply">your application page</Link>. If the current drive already decided your application, we keep
+          yours at any time from <SiteLink href="/apply">your application page</SiteLink>. If the current drive already decided your application, we keep
           only the outcome and the drive with your sign-in record, so that one drive has one decision. Statistics about a drive, such as the
           number of applicants per branch, are kept without names. You can also disconnect linked accounts there.
         </p>

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { SiteLink } from '@/components/site/SiteLink';
 import type { SiteSettings } from '@/lib/types';
 import { getTracks } from '@/lib/tracks';
 import { BLOG_URL, safeHref } from '@/lib/utils';
@@ -12,9 +12,9 @@ function Column({ title, links }: { title: string; links: { href: string; label:
         {links.map((l) => (
           <li key={l.href}>
             {l.href.startsWith('/') ? (
-              <Link href={l.href} className="transition-colors hover:text-foreground">
+              <SiteLink href={l.href} className="transition-colors hover:text-foreground">
                 {l.label}
-              </Link>
+              </SiteLink>
             ) : (
               <a href={l.href} target="_blank" rel="noopener" className="transition-colors hover:text-foreground">
                 {l.label}
@@ -100,21 +100,21 @@ export function Footer({ settings: s }: { settings: SiteSettings }) {
           </p>
           <p>
             Designed and built by the{' '}
-            <Link href="/members" className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            <SiteLink href="/members" className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
               OSSC team
-            </Link>
+            </SiteLink>
             .{' '}
             <a href={REPO_URL} target="_blank" rel="noopener" className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
               Source on GitHub
             </a>
           </p>
           <p className="flex gap-5">
-            <Link href="/privacy" className="hover:text-foreground">
+            <SiteLink href="/privacy" className="hover:text-foreground">
               Privacy Policy
-            </Link>
-            <Link href="/terms" className="hover:text-foreground">
+            </SiteLink>
+            <SiteLink href="/terms" className="hover:text-foreground">
               Terms
-            </Link>
+            </SiteLink>
           </p>
         </div>
       </div>
