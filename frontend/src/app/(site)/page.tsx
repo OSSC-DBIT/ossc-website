@@ -2,17 +2,17 @@ import type { Metadata } from 'next';
 import { SiteLink } from '@/components/site/SiteLink';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import { getContributions, getCoreMembers, getEvents, getMembers, getProjects, getSettings } from '@/lib/server-api';
-import { buildTeam, type TeamMember } from '@/lib/team';
+import { buildTeam } from '@/lib/team';
 import { openDrives } from '@/lib/recruitment';
 import { FALLBACK_SETTINGS } from '@/lib/fallback';
 import { byReach, getTracks, trackHighlights } from '@/lib/tracks';
 import { BLOG_URL, formatDateTime, safeHref } from '@/lib/utils';
-import { EventCard, ProjectGrid } from '@/components/site/ui';
+import { EventCard, PersonCard, ProjectGrid, Section } from '@/components/site/ui';
 import { AuroraBackground, Counter, Reveal } from '@/components/fx';
 import { ActivityPanel } from '@/components/site/ActivityPanel';
 import { FacultyCards } from '@/components/site/FacultyCards';
 import { HalftoneField } from '@/components/site/HalftoneField';
-import { ClubBadge, ClubBento, MottoBand, TeamStrip, TrackCards } from '@/components/site/HomeEffects';
+import { ClubBadge, ClubBento, MottoBand, TrackCards } from '@/components/site/HomeEffects';
 import { JoinSteps } from '@/components/site/JoinSteps';
 import { OrgMarquee } from '@/components/site/OrgMarquee';
 import { JsonLd } from '@/components/site/JsonLd';
@@ -52,8 +52,6 @@ function TextLink({ href, children }: { href: string; children: React.ReactNode 
 }
 
 const monthYear = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '');
-
-const toPerson = (m: TeamMember) => ({ name: m.name, role: m.role || 'Core member', photo: safeHref(m.avatar), github: m.github, url: m.github ? `https://github.com/${m.github}` : undefined });
 
 /** Counts up plain numbers; other values ("20-25") are shown as they are. */
 const Stat = ({ value }: { value: string }) => (/^\d+$/.test(value.trim()) ? <Counter value={Number(value)} /> : <>{value}</>);
@@ -327,10 +325,13 @@ export default async function HomePage() {
 
       {/* Core team */}
       {team.core.length > 0 && (
-        <section aria-labelledby="team" className="container-x pb-24 sm:pb-32">
-          <Heading id="team" title="The core team." aside={<TextLink href="/members">All members</TextLink>} />
-          <TeamStrip people={team.core.map(toPerson)} />
-        </section>
+        <Section id="team" title="The core team" lead="Students who plan the sessions, review the code and mentor new members." action={{ href: '/members', label: 'All members' }} className="container-x pb-24 sm:pb-32">
+          <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-5">
+            {team.core.map((m) => (
+              <PersonCard key={m._id} person={m} role={/^core member$/i.test(m.role) ? '' : m.role} />
+            ))}
+          </ul>
+        </Section>
       )}
 
       {/* Events */}
