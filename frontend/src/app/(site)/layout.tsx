@@ -1,6 +1,6 @@
 import { Header } from '@/components/site/Header';
 import { Footer } from '@/components/site/Footer';
-import { Sparks } from '@/components/site/Sparks';
+import { ClickRipple } from '@/components/site/ClickRipple';
 import { getSettings } from '@/lib/server-api';
 import { FALLBACK_SETTINGS } from '@/lib/fallback';
 import { openDrives } from '@/lib/recruitment';
@@ -11,12 +11,13 @@ export const dynamic = 'force-dynamic';
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const settings = (await getSettings()) ?? FALLBACK_SETTINGS;
   return (
-    <Sparks>
+    <div className="flex min-h-dvh flex-col">
       <Header shortName={settings.shortName} recruitmentOpen={openDrives(settings).any} github={settings.links.github} />
       <main id="main" className="flex-1">
         {children}
       </main>
       <Footer settings={settings} />
-    </Sparks>
+      <ClickRipple />
+    </div>
   );
 }
