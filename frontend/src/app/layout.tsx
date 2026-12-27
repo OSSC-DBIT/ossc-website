@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from 'next';
-import { Ubuntu_Sans, Ubuntu_Sans_Mono } from 'next/font/google';
+import { Funnel_Display, Funnel_Sans, Ubuntu_Sans_Mono } from 'next/font/google';
 import './globals.css';
 
-// Ubuntu Sans: the club works Ubuntu-first and its logo carries the Ubuntu palette, so the
-// typeface is part of the identity. Variable weight and width (wdth) for display headlines.
-const sans = Ubuntu_Sans({ subsets: ['latin'], variable: '--font-ubuntu-sans', axes: ['wdth'], display: 'swap' });
+// Funnel Display's round, heavy letters match the wordmark in the club banner; Funnel Sans is its
+// text companion. Code stays in Ubuntu Sans Mono: the club works Ubuntu-first.
+const display = Funnel_Display({ subsets: ['latin'], variable: '--font-funnel-display', display: 'swap' });
+const sans = Funnel_Sans({ subsets: ['latin'], variable: '--font-funnel-sans', display: 'swap' });
 const mono = Ubuntu_Sans_Mono({ subsets: ['latin'], variable: '--font-ubuntu-mono', display: 'swap' });
 
 export const metadata: Metadata = {
@@ -18,18 +19,14 @@ export const metadata: Metadata = {
   // Proves to Google Search Console that the club owns the site. Public by design; keep it.
   verification: { google: 'tsD8JTnVMzboGUl9IAJBpn4DG_5aPHX5kr0oPWioV3M' },
   icons: { icon: '/logo.jpg', apple: '/logo.jpg' },
-  openGraph: { type: 'website', siteName: 'OSSC DBIT', images: ['/banner.jpg'] },
+  openGraph: { type: 'website', siteName: 'OSSC DBIT', images: ['/og.png'] },
 };
 
 export const viewport: Viewport = { themeColor: '#160a15' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
-      <head>
-        {/* Marks JS as available before first paint so scroll reveals can start hidden (see globals.css). */}
-        <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
-      </head>
+    <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable}`} suppressHydrationWarning data-scroll-behavior="smooth">
       {/* suppressHydrationWarning: browser extensions (e.g. Grammarly) add attributes to <body>
           before React loads; this only ignores attribute differences on this one element. */}
       <body className="min-h-dvh font-sans" suppressHydrationWarning>
