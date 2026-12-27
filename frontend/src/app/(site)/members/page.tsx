@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
-import { pageMeta } from '@/lib/seo';
-import { ChevronDown } from 'lucide-react';
+import { pageMeta, teamLd } from '@/lib/seo';
 import { getCoreMembers, getMembers } from '@/lib/server-api';
 import type { MemberGroup } from '@/lib/types';
 import { buildTeam } from '@/lib/team';
-import { MemberCard, PageHero } from '@/components/site/ui';
+import { FacultyCards } from '@/components/site/FacultyCards';
+import { JsonLd } from '@/components/site/JsonLd';
+import { EmptyState, Heading, PageHero, PersonCard } from '@/components/site/ui';
 
 export const metadata: Metadata = pageMeta({
   title: 'Members and core team',
@@ -12,11 +13,10 @@ export const metadata: Metadata = pageMeta({
   path: '/members',
 });
 
-// Sections in the order they appear; empty optional sections are hidden.
-const GROUPS: { key: MemberGroup; title: string; intro: string; always?: boolean; empty?: string }[] = [
-  { key: 'faculty', title: 'Faculty leads', intro: 'Guiding the club from the department.' },
-  { key: 'core', title: 'Core members', intro: 'The team that runs OSSC: sessions, reviews, mentoring and the club\'s GitHub organization.', always: true, empty: 'The core team list is being put together.' },
-  { key: 'member', title: 'Members', intro: 'Confirmed on merit after the first month, and scored every month.', always: true, empty: 'Members are announced after the recruitment drive.' },
+// Sections after the faculty leads, in order; empty ones are hidden.
+const GROUPS: { key: MemberGroup; title: string; intro: string }[] = [
+  { key: 'core', title: 'Core team', intro: "Runs sessions, reviews, mentoring and the club's GitHub organization." },
+  { key: 'member', title: 'Members', intro: 'Confirmed on merit after the first month, and scored every month.' },
   { key: 'mentor', title: 'Mentors', intro: 'Seniors who own problem sets and guide domain tracks.' },
   { key: 'alumni', title: 'Alumni', intro: 'Where OSSC people went next.' },
 ];
@@ -24,44 +24,34 @@ const GROUPS: { key: MemberGroup; title: string; intro: string; always?: boolean
 export default async function MembersPage() {
   const [members, core] = await Promise.all([getMembers(), getCoreMembers()]);
   const team = buildTeam(members, core);
-  const sections = GROUPS.filter((g) => g.always || team[g.key].length);
 
   return (
     <>
-      <PageHero title="Members" intro="A student-run community. Every name here ships code, mentors someone, or both." />
-      <div className="container-x py-14 sm:py-20">
-        {/* Accordion of sections, in the style of pointblank.club/members. */}
-        <div className="overflow-hidden rounded-3xl border border-border bg-card">
-          {sections.map((g, i) => {
-            const list = team[g.key];
-            return (
-              <details key={g.key} id={`g-${g.key}`} open={i === 0 || g.key === 'core'} className="group scroll-mt-24 border-border [&:not(:first-child)]:border-t">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 px-6 py-7 transition-colors hover:bg-white/[0.02] sm:px-8 sm:py-8 [&::-webkit-details-marker]:hidden">
-                  <span>
-                    <span className="display block text-2xl font-semibold sm:text-4xl">
-                      {g.title} <span className="text-lg font-normal text-faint sm:text-2xl">{list.length}</span>
-                    </span>
-                    <span className="mt-1 block text-[15px] text-muted-foreground">{g.intro}</span>
-                  </span>
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line-strong transition-[transform,background-color,border-color] duration-300 group-open:rotate-180 group-open:border-brand group-open:bg-brand group-open:text-white">
-                    <ChevronDown className="size-5" aria-hidden="true" />
-                  </span>
-                </summary>
-                <div className="px-6 pt-2 pb-10 sm:px-8">
-                  {list.length ? (
-                    <div className="grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4 sm:gap-x-4 lg:grid-cols-6">
-                      {list.map((m) => (
-                        <MemberCard key={m._id} member={m} compact />
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="rounded-2xl border border-dashed border-line-strong p-6 text-muted-foreground">{g.empty}</p>
-                  )}
-                </div>
-              </details>
-            );
-          })}
-        </div>
+      <JsonLd data={teamLd([...team.faculty, ...GROUPS.flatMap((g) => team[g.key])])} />
+      <PageHero title="The people" intro="A student-run community. Every name here ships code, mentors someone, or both." path="/members" />
+      <div className="container-x space-y-24 pt-20 sm:space-y-32 sm:pt-28">
+        {team.faculty.length > 0 && (
+          <section id="g-faculty" aria-labelledby="t-faculty" className="scroll-mt-24">
+            <Heading id="t-faculty" title="Faculty leads" intro="Guiding the club from the department." />
+            <FacultyCards people={team.faculty} />
+          </section>
+        )}
+        {GROUPS.filter((g) => team[g.key].length).map((g) => (
+          <section key={g.key} id={`g-${g.key}`} aria-labelledby={`t-${g.key}`} className="grid scroll-mt-24 gap-8 lg:grid-cols-[1fr_3fr] lg:gap-16">
+            <div className="lg:sticky lg:top-28 lg:self-start">
+              <h2 id={`t-${g.key}`} className="display text-3xl leading-[1.05]">
+                {g.title}
+              </h2>
+              <p className="mt-4 max-w-xs leading-relaxed text-pretty text-muted-foreground">{g.intro}</p>
+            </div>
+            <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-5">
+              {team[g.key].map((m) => (
+                <PersonCard key={m._id} person={m} role={g.key === 'mentor' || !/^(core )?member$/i.test(m.role) ? m.role : ''} />
+              ))}
+            </ul>
+          </section>
+        ))}
+        {!team.member.length && <EmptyState title="Members join through recruitment drives" body="Their names appear here once a drive ends and the first month is done." />}
       </div>
     </>
   );
