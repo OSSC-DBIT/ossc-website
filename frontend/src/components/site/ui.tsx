@@ -167,6 +167,45 @@ function LinkedinIcon(props: React.SVGProps<SVGSVGElement>) {
 
 export { GithubIcon, LinkedinIcon };
 
+/** One person: photo, name, role, and how much of their code was accepted elsewhere. */
+export function PersonCard({ person, role }: { person: TeamMember; role?: string }) {
+  const linkedin = safeHref(person.linkedin);
+  const href = person.github ? `https://github.com/${person.github}` : linkedin || safeHref(person.website);
+  const subtitle = role ?? person.role;
+  const card = 'group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card';
+  const body = (
+    <>
+      <Portrait name={person.name} photo={safeHref(person.avatar)} github={person.github} className="aspect-square w-full" />
+      <span className="block p-3">
+        <span className="block text-sm leading-snug font-semibold tracking-tight text-balance [overflow-wrap:anywhere]">{person.name}</span>
+        {subtitle && <span className="block text-sm text-muted-foreground">{subtitle}</span>}
+        {person.github && person.github !== person.name && <span className="block truncate text-xs text-faint">@{person.github}</span>}
+        {Boolean(person.prCount) && (
+          <span className="mt-1 block text-xs font-semibold text-brand-strong">
+            {person.prCount} merged PR{person.prCount === 1 ? '' : 's'}
+          </span>
+        )}
+      </span>
+    </>
+  );
+  return (
+    <li className="min-w-0">
+      {href ? (
+        <a href={href} target="_blank" rel="noreferrer" className={cn(card, 'transition-[border-color,box-shadow] duration-300 hover:border-brand hover:shadow-[0_0_28px_2px_rgba(233,84,32,0.4)]')}>
+          {body}
+        </a>
+      ) : (
+        <div className={card}>{body}</div>
+      )}
+      {linkedin && linkedin !== href && (
+        <a href={linkedin} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-sm text-faint hover:text-foreground" aria-label={`${person.name} on LinkedIn`}>
+          <LinkedinIcon className="size-3.5" /> LinkedIn
+        </a>
+      )}
+    </li>
+  );
+}
+
 /** Small card for the Members list: square photo, name, GitHub. */
 export function MemberCard({ member }: { member: TeamMember }) {
   const href = member.github ? `https://github.com/${member.github}` : safeHref(member.linkedin) || safeHref(member.website);

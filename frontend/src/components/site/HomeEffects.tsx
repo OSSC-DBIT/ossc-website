@@ -1,7 +1,6 @@
-import { cn, shortName } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import type { Track } from '@/lib/tracks';
 import { DotGlyph } from './DotGlyph';
-import { Portrait } from './Portrait';
 import { SiteLink } from './SiteLink';
 
 /** Club logo inside a slowly spinning text ring. */
@@ -51,34 +50,6 @@ export function TrackCards({ tracks }: { tracks: Track[] }) {
           </SiteLink>
         </li>
       ))}
-    </ul>
-  );
-}
-
-/** Small team strip: round photos that light up with an orange ring when pointed at. */
-export function TeamStrip({ people }: { people: { name: string; role: string; photo?: string; github: string; url?: string }[] }) {
-  return (
-    <ul className="grid grid-cols-4 gap-x-3 gap-y-6 sm:grid-cols-6 lg:grid-cols-8">
-      {people.map((p) => {
-        const inner = (
-          <>
-            <Portrait name={p.name} photo={p.photo} github={p.github} className="mx-auto aspect-square w-full max-w-24 rounded-full ring-1 ring-border transition-[transform,box-shadow] duration-300 group-hover:scale-105 group-hover:shadow-[0_0_28px_4px_rgba(233,84,32,0.55)] group-hover:ring-2 group-hover:ring-brand group-focus-visible:shadow-[0_0_28px_4px_rgba(233,84,32,0.55)] group-focus-visible:ring-2 group-focus-visible:ring-brand" />
-            <p className={cn('mt-2.5 text-[13px] font-medium sm:text-sm', shortName(p.name) === p.name && p.name.includes(' ') ? 'text-balance' : 'truncate')}>{shortName(p.name)}</p>
-            <p className="truncate text-xs text-faint">{p.role}</p>
-          </>
-        );
-        return (
-          <li key={p.name} className="text-center">
-            {p.url ? (
-              <a href={p.url} target="_blank" rel="noreferrer" className="group block" aria-label={`${p.name}, ${p.role}`}>
-                {inner}
-              </a>
-            ) : (
-              <div className="group">{inner}</div>
-            )}
-          </li>
-        );
-      })}
     </ul>
   );
 }
