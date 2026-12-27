@@ -67,6 +67,7 @@ export function HalftoneField({ text, tone = 'dark', className }: { text?: strin
     let height = 0;
     let frame = 0;
     let last = 0;
+    let cost = 4; // milliseconds per drawing, averaged
     let visible = true;
     let born = performance.now();
     let ripples: Ripple[] = [];
@@ -78,7 +79,8 @@ export function HalftoneField({ text, tone = 'dark', className }: { text?: strin
       width = box.width;
       height = box.height;
       if (!width || !height) return;
-      pitch = width < 640 ? 5.5 : 11;
+      // About 130 dots across at most, so large screens do not draw more than laptops.
+      pitch = width < 640 ? 5.5 : Math.max(11, width / 131);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
@@ -196,9 +198,12 @@ export function HalftoneField({ text, tone = 'dark', className }: { text?: strin
       frame = 0;
       if (!visible) return;
       const busy = now - born < 1600 || ripples.length > 0 || pointer.power > 0.02 || pointer.target > 0;
-      if (busy || now - last > 70) {
+      // At most a third of the time goes to drawing, so slow devices stay responsive to clicks.
+      if (now - last > (busy ? cost * 3 : Math.max(70, cost * 8)) && !('navigating' in document.documentElement.dataset)) {
         last = now;
+        const start = performance.now();
         draw(now);
+        cost += (performance.now() - start - cost) * 0.2;
       }
       frame = requestAnimationFrame(loop);
     }

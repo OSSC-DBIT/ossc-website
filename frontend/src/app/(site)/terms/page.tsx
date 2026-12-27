@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { pageMeta } from '@/lib/seo';
-import Link from 'next/link';
+import { SiteLink } from '@/components/site/SiteLink';
 import { LegalPage } from '@/components/site/LegalPage';
 import { getSettings } from '@/lib/server-api';
 import { FALLBACK_SETTINGS } from '@/lib/fallback';
@@ -19,7 +19,7 @@ export default async function TermsPage() {
         <h2>1. Acceptance</h2>
         <p>
           By ticking the consent box and submitting an application, you agree to these terms and to the{' '}
-          <Link href="/privacy">Privacy Policy</Link>.
+          <SiteLink href="/privacy">Privacy Policy</SiteLink>.
         </p>
       </section>
 

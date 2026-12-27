@@ -114,6 +114,20 @@
   }
 }
 
+@keyframes nav-progress {
+  from {
+    clip-path: inset(0 88% 0 0);
+  }
+  to {
+    clip-path: inset(0 6% 0 0);
+  }
+}
+@keyframes nav-pulse {
+  to {
+    opacity: 0.6;
+  }
+}
+
 /* Scroll reveal (components/fx.tsx Reveal). JavaScript sets data-reveal="wait" only on elements that
    are still below the screen, so nothing is ever hidden without JavaScript or before hydration. */
 [data-reveal='wait'] {
@@ -321,6 +335,15 @@
   /* Thin divided list rows (tracks, FAQ). */
   .rows > * + * {
     @apply border-t border-border;
+  }
+  /* Loading bar (NavProgress): dots that light up from left to right, then keep pulsing. */
+  .nav-progress {
+    background: linear-gradient(90deg, var(--brand), var(--amber));
+    mask: radial-gradient(circle, #000 42%, transparent 46%) 0 0 / 6px 6px;
+    transform-origin: left;
+    animation:
+      nav-progress 4s cubic-bezier(0.1, 0.8, 0.2, 1) forwards,
+      nav-pulse 0.9s ease-in-out infinite alternate;
   }
   /* A closing section runs straight into the footer. */
   main:has(> [data-closing]) + footer {

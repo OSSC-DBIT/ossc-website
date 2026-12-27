@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { SiteLink } from '@/components/site/SiteLink';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Menu, X } from 'lucide-react';
@@ -30,19 +30,19 @@ export function Header({ shortName, recruitmentOpen, github }: { shortName: stri
   return (
     <header className={cn('sticky top-0 z-40 border-b transition-colors duration-300', scrolled ? 'border-border bg-background/90 backdrop-blur-md' : 'border-transparent')}>
       <div className="container-x flex h-16 items-center justify-between gap-4">
-        <Link href="/" className="flex items-center gap-3" aria-label={`${shortName} DBIT home`}>
+        <SiteLink href="/" className="flex items-center gap-3" aria-label={`${shortName} DBIT home`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.jpg" alt="" width={36} height={36} className="size-9 rounded-full" />
           <span className="text-lg font-semibold tracking-tight">
             {shortName} <span className="font-normal text-muted-foreground">DBIT</span>
           </span>
-        </Link>
+        </SiteLink>
 
         <nav aria-label="Main" className="hidden items-center md:flex">
           {NAV.map((n) => {
             const active = pathname.startsWith(n.match);
             return (
-              <Link key={n.href} href={n.href} aria-current={active ? 'page' : undefined} className={cn('group relative px-4 py-2 text-[15px] whitespace-nowrap transition-colors', active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+              <SiteLink key={n.href} href={n.href} eager={!n.href.includes('#')} aria-current={active ? 'page' : undefined} className={cn('group relative px-4 py-2 text-[15px] whitespace-nowrap transition-colors', active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}>
                 {n.label}
                 {/* Three dots under the current page; one grows in on hover. */}
                 <span aria-hidden="true" className="absolute inset-x-0 bottom-0 flex justify-center gap-1">
@@ -50,7 +50,7 @@ export function Header({ shortName, recruitmentOpen, github }: { shortName: stri
                     <span key={i} className={cn('size-1 rounded-full bg-brand transition-transform duration-300', active ? 'scale-100' : 'scale-0', !active && i === 1 && 'group-hover:scale-100')} />
                   ))}
                 </span>
-              </Link>
+              </SiteLink>
             );
           })}
           <a href={BLOG_URL} target="_blank" rel="noopener" className="px-4 py-2 text-[15px] text-muted-foreground transition-colors hover:text-foreground">
@@ -59,9 +59,9 @@ export function Header({ shortName, recruitmentOpen, github }: { shortName: stri
         </nav>
 
         <div className="flex items-center gap-2">
-          <Link href="/apply" className="btn-primary h-10 px-5 py-0 whitespace-nowrap">
+          <SiteLink eager href="/apply" className="btn-primary h-10 px-5 py-0 whitespace-nowrap">
             {cta}
-          </Link>
+          </SiteLink>
           <Sheet>
             <SheetTrigger asChild>
               <button type="button" className="inline-flex size-11 items-center justify-center rounded-full text-foreground md:hidden" aria-label="Open menu">
@@ -79,9 +79,9 @@ export function Header({ shortName, recruitmentOpen, github }: { shortName: stri
               <nav aria-label="Mobile" className="flex flex-col px-5">
                 {[{ href: '/', label: 'Home', match: '' }, ...NAV].map((n) => (
                   <SheetClose asChild key={n.href}>
-                    <Link href={n.href} aria-current={(n.match ? pathname.startsWith(n.match) : pathname === '/') ? 'page' : undefined} className="display border-b border-border py-4 text-4xl leading-none aria-[current=page]:text-brand">
+                    <SiteLink href={n.href} aria-current={(n.match ? pathname.startsWith(n.match) : pathname === '/') ? 'page' : undefined} className="display border-b border-border py-4 text-4xl leading-none aria-[current=page]:text-brand">
                       {n.label}
-                    </Link>
+                    </SiteLink>
                   </SheetClose>
                 ))}
                 {[

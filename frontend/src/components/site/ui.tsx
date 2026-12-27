@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { SiteLink } from '@/components/site/SiteLink';
 import { ArrowUpRight, Clock, GitFork, MapPin, Star } from 'lucide-react';
 import type { EventItem, Project, RepoInfo } from '@/lib/types';
 import type { TeamMember } from '@/lib/team';
@@ -21,9 +21,9 @@ export function Heading({ title, intro, id, action }: { title: string; intro?: s
         {intro && <p className="mt-4 max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">{intro}</p>}
       </div>
       {action && (
-        <Link href={action.href} className="link shrink-0">
+        <SiteLink href={action.href} className="link shrink-0">
           {action.label}
-        </Link>
+        </SiteLink>
       )}
     </div>
   );
@@ -38,9 +38,9 @@ export function Section({ id, title, lead, action, className, children }: { id: 
           {title}
         </h2>
         {action && (
-          <Link href={action.href} className="link shrink-0 text-[15px] lg:mt-5 lg:inline-block">
+          <SiteLink href={action.href} className="link shrink-0 text-[15px] lg:mt-5 lg:inline-block">
             {action.label}
-          </Link>
+          </SiteLink>
         )}
       </div>
       <div className="min-w-0">
@@ -65,9 +65,9 @@ export function PageHero({ title, logo, intro, trail, path, children }: { title:
             {[{ href: '/', label: 'Home' }, ...trail].map((c, i) => (
               <span key={c.href} className="inline-flex items-center gap-2">
                 {i > 0 && <span aria-hidden="true">/</span>}
-                <Link href={c.href} className="inline-flex items-center hover:text-foreground">
+                <SiteLink href={c.href} className="inline-flex items-center hover:text-foreground">
                   {c.label}
-                </Link>
+                </SiteLink>
               </span>
             ))}
           </nav>
@@ -99,7 +99,7 @@ export function EventCard({ event, past = false }: { event: EventItem; past?: bo
   const p = dateParts(event.date);
   const cover = safeHref(event.coverImage);
   return (
-    <Link href={`/events/${event.slug}`} className="group card card-hover flex h-full flex-col overflow-hidden">
+    <SiteLink href={`/events/${event.slug}`} className="group card card-hover flex h-full flex-col overflow-hidden">
       <div className={cn('relative aspect-[16/9] overflow-hidden dot-field', past && 'grayscale-[60%]')}>
         {cover && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -125,7 +125,7 @@ export function EventCard({ event, past = false }: { event: EventItem; past?: bo
           )}
         </p>
       </div>
-    </Link>
+    </SiteLink>
   );
 }
 
@@ -237,7 +237,7 @@ export function ProjectGrid({ projects }: { projects: Project[] }) {
         const logo = projectLogo(p);
         return (
           <li key={p._id}>
-            <Link href={projectPath(p)} className="group flex h-full flex-col">
+            <SiteLink href={projectPath(p)} className="group flex h-full flex-col">
               <span className={cn('@container relative flex aspect-[12/8] items-center justify-center overflow-hidden rounded-3xl', COVERS[i % COVERS.length])}>
                 <DotArt seed={p.name} className={cn('absolute inset-0 size-full transition-transform duration-700 ease-out group-hover:scale-[1.18] group-hover:-rotate-6', !logo && 'opacity-35')} />
                 {logo ? (
@@ -260,7 +260,7 @@ export function ProjectGrid({ projects }: { projects: Project[] }) {
                   <RepoStats repo={p.github} />
                 </div>
               )}
-            </Link>
+            </SiteLink>
           </li>
         );
       })}

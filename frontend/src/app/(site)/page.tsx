@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { SiteLink } from '@/components/site/SiteLink';
 import { ArrowUpRight, Plus } from 'lucide-react';
 import { getContributions, getCoreMembers, getEvents, getMembers, getProjects, getSettings } from '@/lib/server-api';
 import { buildTeam } from '@/lib/team';
@@ -88,17 +88,17 @@ export default async function HomePage() {
             <div className="animate-rise [animation-delay:80ms]">
               <p className="max-w-lg text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">{s.heroSubtitle}</p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                <Link href={applyHref} className="btn-primary px-7 py-3.5 text-lg">
+                <SiteLink eager href={applyHref} className="btn-primary px-7 py-3.5 text-lg">
                   {applyLabel}
-                </Link>
+                </SiteLink>
                 {drives.members && drives.core ? (
-                  <Link href="/apply?kind=core" className="btn-ghost px-7 py-3.5 text-lg">
+                  <SiteLink href="/apply?kind=core" className="btn-ghost px-7 py-3.5 text-lg">
                     Join the core team
-                  </Link>
+                  </SiteLink>
                 ) : (
-                  <Link href="/oss" className="btn-ghost px-7 py-3.5 text-lg">
+                  <SiteLink href="/oss" className="btn-ghost px-7 py-3.5 text-lg">
                     See what members ship
-                  </Link>
+                  </SiteLink>
                 )}
               </div>
               <p className="mt-5 flex items-center gap-2.5 text-[15px] text-muted-foreground">
@@ -144,9 +144,9 @@ export default async function HomePage() {
               <Reveal className="mt-20">
                 <h3 className="mb-5 text-xl font-semibold">Where the code went</h3>
                 <OrgLedger orgs={orgs.slice(0, 6)} people={peopleOf(contributions)} />
-                <Link href="/oss" className="link mt-6 inline-block">
+                <SiteLink href="/oss" className="link mt-6 inline-block">
                   Every contribution, by organization and member
-                </Link>
+                </SiteLink>
               </Reveal>
             )}
           </div>
@@ -209,13 +209,13 @@ export default async function HomePage() {
           <ul className="border-t border-plum/60">
             {tracks.map((t) => (
               <li key={t.slug} className="border-b border-plum/60 last:border-b-0">
-                <Link href={`/tracks/${t.slug}`} className="group halftone relative isolate block overflow-hidden transition-colors duration-300 focus-visible:text-brand-foreground [@media(hover:hover)]:hover:text-brand-foreground">
+                <SiteLink href={`/tracks/${t.slug}`} className="group halftone relative isolate block overflow-hidden transition-colors duration-300 focus-visible:text-brand-foreground [@media(hover:hover)]:hover:text-brand-foreground">
                   <div className="container-x grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-5 gap-y-3 py-7 sm:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-10 sm:py-8">
                     <DotGlyph kind={t.kind} className="w-full text-brand transition-colors duration-300 group-focus-visible:text-brand-foreground [@media(hover:hover)]:group-hover:text-brand-foreground" />
                     <h3 className="display text-3xl leading-none text-balance sm:text-5xl">{t.title}</h3>
                     <span className="col-start-2 leading-relaxed text-pretty opacity-80 sm:col-start-3 sm:text-lg">{t.description}</span>
                   </div>
-                </Link>
+                </SiteLink>
               </li>
             ))}
           </ul>
@@ -317,9 +317,9 @@ export default async function HomePage() {
           </p>
           <div className="mt-9 flex flex-col gap-3 sm:flex-row">
             {(open || !discord) && (
-              <Link href={applyHref} className="btn-primary px-7 py-3.5 text-lg">
+              <SiteLink href={applyHref} className="btn-primary px-7 py-3.5 text-lg">
                 {applyLabel}
-              </Link>
+              </SiteLink>
             )}
             {discord && (
               <a href={discord} target="_blank" rel="noreferrer" className={`${open ? 'btn-ghost' : 'btn-primary'} px-7 py-3.5 text-lg`}>

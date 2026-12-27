@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { SiteLink } from '@/components/site/SiteLink';
 import { getSettings } from '@/lib/server-api';
 import { FALLBACK_SETTINGS } from '@/lib/fallback';
 
@@ -19,12 +19,12 @@ export async function LegalPage({ title, children }: { title: string; children: 
           {children}
         </div>
         <div className="mt-12 flex flex-col gap-3 border-t border-line pt-8 sm:flex-row">
-          <Link href="/apply" className="btn-primary">
+          <SiteLink href="/apply" className="btn-primary">
             Sign in &amp; apply
-          </Link>
-          <Link href={title.startsWith('Privacy') ? '/terms' : '/privacy'} className="btn-ghost">
+          </SiteLink>
+          <SiteLink href={title.startsWith('Privacy') ? '/terms' : '/privacy'} className="btn-ghost">
             {title.startsWith('Privacy') ? 'Terms & Conditions' : 'Privacy Policy'}
-          </Link>
+          </SiteLink>
         </div>
       </article>
     </div>
