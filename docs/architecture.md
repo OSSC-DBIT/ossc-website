@@ -25,9 +25,9 @@ backend/
     config.js              Every environment variable, in one place
     db.js                  Mongo connection and first-admin bootstrap
     middleware/auth.js     Admin and applicant sessions (JWT in httpOnly cookies)
-    models/                Mongoose models: Admin, Applicant, Application, Contributor, Event, Member, Project, Settings
+    models/                Mongoose models: one file per collection (see Data model)
     routes/                One router per area (see docs/api.md)
-    services/              github.js (org data), contributions.js (member PR sync), captcha.js, oauth.js, applicants.js
+    services/              github.js (org data), contributions.js (member PR sync), captcha.js, oauth.js, applicants.js, admins.js, drives.js, blocks.js, mail.js
     lib/                   validators.js (zod schemas), crud.js (generic admin CRUD), limiter.js, kv.js (Redis), mailer.js, usn.js, application.js
     scripts/               create-admin, sync-contributions
   test/                    vitest + supertest against an in-memory MongoDB
@@ -35,6 +35,7 @@ frontend/
   src/
     app/(site)/            Public pages: home, events, oss, members, apply, privacy, terms
     app/admin/             Admin login and panel pages
+    app/                   robots.ts, sitemap.ts, llms.txt/ for search engines and AI assistants
     components/site/       Public UI: header, footer, cards, OSS explorer, home sections
     components/admin/      Admin shell, resource manager, form controls
     components/apply/      Sign-in, application form, captcha
@@ -42,6 +43,8 @@ frontend/
     components/*.tsx       Vendored React Bits effects (Aurora, MagicBento, FlowingMenu, LogoLoop, ...)
     lib/                   API clients (server and browser), types, helpers
 nginx/conf.d/ossc.conf     Reverse proxy config
+deploy/                    deploy.sh (run by GitHub Actions) and rotate-secrets.sh (run by hand), both on the server
+.github/workflows/         ci.yml (every pull request) and deploy.yml (dev and main)
 scripts/                   e2e.mjs, check-oauth.mjs, shot.mjs and crop.mjs (screenshots for UI review)
 docker-compose*.yml        Base stack and optional overlays
 ```
@@ -52,29 +55,35 @@ docker-compose*.yml        Base stack and optional overlays
 
 **Admin action.** The admin panel calls `/api/...` from the browser with the `ossc_session` cookie. The backend checks the cookie (`requireAuth`), checks that the request's `Origin` is the site itself (CSRF defence on top of the `SameSite=Strict` admin cookie), validates the body with zod, and writes to MongoDB.
 
-**Applicant sign-in.** `/api/apply/oauth/<provider>/start` stores a random state in Redis and redirects to the provider. The callback verifies the state, exchanges the code, reads the verified email and account ID, finds or links the applicant, and sets the `ossc_applicant` cookie (`SameSite=Lax`, because it is set at the end of a redirect that starts on the provider's site). GitHub and LinkedIn are read from these connected identities, never from form input.
+**Applicant sign-in.** The applicant ticks the Terms and Privacy Policy box, and `/api/apply/oauth/<provider>/start` refuses to go on without `consent=1`. It stores a random state in Redis and redirects to the provider. The callback verifies the state, exchanges the code, reads the verified email and account ID, finds or links the applicant, and sets the `ossc_applicant` cookie (`SameSite=Lax`, because it is set at the end of a redirect that starts on the provider's site). GitHub and LinkedIn are read from these connected identities, never from form input.
 
-**Application submit.** The form requests a captcha challenge bound to the applicant, a Web Worker solves the SHA-256 proof of work, and the server checks it is fresh, unused and theirs, plus the honeypot field, timing, consent and all the USN rules, before saving.
+**Application submit.** The form requests a captcha challenge bound to the applicant, a Web Worker solves the SHA-256 proof of work, and the server checks it is fresh, unused and theirs, plus the honeypot field, timing, consent and all the USN rules, before saving. `kind` says which drive it is for.
+
+**Search engines.** `lib/seo.ts` builds page titles, canonical addresses and structured data from the live content. The public address is fixed there (`SITE_URL`), so staging and local copies point to the real site; nginx also sends `noindex` for host names containing `staging`.
 
 ## Background jobs
 
 Started by `server.js` in the backend process:
 
 - **Contribution sync**, every `CONTRIBUTIONS_SYNC_HOURS`. Reads the org member list, searches each member's merged public PRs, keeps only repositories owned by other organizations, and stores them on `Contributor` documents. Core members found this way are imported into Members. Can also be started from Admin > Contributors or `npm run sync-contributions`.
+- **Mail queue**. Sends admin messages about two a second and continues after a restart.
 - **GitHub org cache**, refreshed on demand with a `GITHUB_CACHE_MINUTES` TTL and a 24-hour stale fallback.
 
 ## Data model
 
 | Collection | Holds |
 | --- | --- |
-| `settings` | One document (`key: "site"`) with all site content and the recruitment window. |
+| `settings` | One document (`key: "site"`) with all site content and the two current drives: `recruitment` (members) and `coreRecruitment` (core team, no name when there is none). |
+| `drives` | Every drive: kind, positions, start and end, and the statistics saved when it ended. |
 | `admins` | Admin accounts (bcrypt password hashes). |
-| `applicants` | People who signed in on `/apply`, with their linked OAuth identities. |
-| `applications` | One per applicant: academic details, connected profiles, consent record, status and review history. |
+| `applicants` | People who signed in on `/apply`, with their linked OAuth identities, the consent given at sign-in, and decisions on applications they withdrew. |
+| `applications` | One per applicant and drive: academic details, position (core team), connected profiles, consent record, status and review history. |
 | `members` | People on the Members page, by group (core, member, mentor, faculty, alumni). |
 | `events`, `projects` | Events and curated club projects. |
 | `contributors` | Tracked GitHub users and their synced merged pull requests. |
 | `owners` | Owners of the repositories members contributed to, and whether each is an organization. |
+| `blocks` | People who cannot apply, by email, USN, phone and linked accounts. |
+| `mails` | Messages sent from the admin panel and the state of each recipient, for a year. |
 | `auditlogs` | Admin changes and exports. |
 
 ## Security measures

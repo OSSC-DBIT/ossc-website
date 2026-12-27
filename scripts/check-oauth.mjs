@@ -16,8 +16,12 @@ async function hop(url, n = 6) {
 }
 
 for (const p of ['google', 'github', 'linkedin']) {
-  const start = await fetch(`${base}/api/apply/oauth/${p}/start`, { redirect: 'manual', headers: { 'ngrok-skip-browser-warning': '1' } });
+  const start = await fetch(`${base}/api/apply/oauth/${p}/start?consent=1`, { redirect: 'manual', headers: { 'ngrok-skip-browser-warning': '1' } });
   const auth = start.headers.get('location');
+  if (!auth?.startsWith('https://') || new URL(auth).host === new URL(base).host) {
+    console.log(`${p.padEnd(9)} ${'NOT CONFIGURED'.padEnd(32)} ${start.status} ${auth ?? ''}`);
+    continue;
+  }
   const { trail, final, body = '' } = await hop(auth);
   const last = trail.at(-1);
   const lastUrl = new URL(last.url);
