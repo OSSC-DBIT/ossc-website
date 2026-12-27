@@ -7,7 +7,10 @@ import { cn } from '@/lib/utils';
  * The club banner's dot pattern, live. Dots form the wordmark (or `text`), swell under the pointer
  * and carry a ripple from every click. Drawn on a 2D canvas behind the content of the nearest
  * [data-field]; the letters fill its [data-stage] element. Decorative: the page's text is HTML.
- * It stops off-screen, idles at a low frame rate, and is a still picture for reduced motion.
+ *
+ * At rest the canvas is a finished picture and nothing runs. It animates only while the letters
+ * light up (on load, and whenever the visitor comes back to it), under the pointer and after a
+ * click, and then redraws only the dots that changed. Still for reduced motion.
  */
 
 // Banner colours: letters run cream -> amber -> orange from top to bottom, then the background dots.
@@ -15,14 +18,12 @@ const LETTERS = ['#fdf3e7', '#fde6cb', '#ffd3a0', '#ffbf78', '#ffa953', '#fb8f3c
 const PLUM = LETTERS.length;
 const EMBER = PLUM + 1;
 const HOT = PLUM + 2;
-const TONES = {
-  dark: [...LETTERS, '#74346a', '#a83a1c', '#ff8a45'],
-  // On the orange of .flame.
-  flame: [...LETTERS, '#c23c0c', '#ffb45e', '#fdf3e7'],
-};
+const COLORS = [...LETTERS, '#74346a', '#a83a1c', '#ff8a45'];
+const LIGHT_UP = 1450;
+const RIPPLE = 1200;
 
-type Cell = { x: number; y: number; bg: number; letter: number; color: number; hot: boolean; phase: number; delay: number };
-type Ripple = { x: number; y: number; at: number };
+type Cell = { bg: number; letter: number; color: number; delay: number };
+type Area = { x0: number; y0: number; x1: number; y1: number };
 
 /** O with the open source notch, S, S, C: the letters of the logo, as plain shapes. */
 function drawWordmark(c: CanvasRenderingContext2D, w: number, h: number) {
@@ -50,7 +51,7 @@ function drawWordmark(c: CanvasRenderingContext2D, w: number, h: number) {
   ring(2.9, 0.27, 0.22 * Math.PI, 1.78 * Math.PI);
 }
 
-export function HalftoneField({ text, tone = 'dark', className }: { text?: string; tone?: keyof typeof TONES; className?: string }) {
+export function HalftoneField({ text, className }: { text?: string; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -60,18 +61,23 @@ export function HalftoneField({ text, tone = 'dark', className }: { text?: strin
     if (!canvas || !field || !ctx) return;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const colors = TONES[tone];
     let cells: Cell[] = [];
+    let cols = 0;
+    let rows = 0;
     let pitch = 11;
     let width = 0;
     let height = 0;
+    let letters: Area | null = null;
     let frame = 0;
-    let last = 0;
-    let cost = 4; // milliseconds per drawing, averaged
-    let visible = true;
-    let born = performance.now();
-    let ripples: Ripple[] = [];
-    const pointer = { x: -999, y: -999, power: 0, target: 0 };
+    let lit = still ? -Infinity : performance.now();
+    let ripples: { x: number; y: number; at: number }[] = [];
+    let dirty: Area | null = null;
+    const pointer = { x: 0, y: 0, power: 0, target: 0 };
+
+    const all = (): Area => ({ x0: 0, y0: 0, x1: width, y1: height });
+    const join = (a: Area | null, b: Area | null): Area | null =>
+      a && b ? { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) } : (a ?? b);
+    const around = (x: number, y: number, r: number): Area => ({ x0: x - r, y0: y - r, x1: x + r, y1: y + r });
 
     function build() {
       if (!canvas || !field || !ctx) return;
@@ -85,22 +91,24 @@ export function HalftoneField({ text, tone = 'dark', className }: { text?: strin
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cols = Math.ceil(width / pitch);
+      rows = Math.ceil(height / pitch);
 
-      const cols = Math.ceil(width / pitch);
-      const rows = Math.ceil(height / pitch);
-      const stage = field.querySelector('[data-stage]')?.getBoundingClientRect();
       // Letter coverage per cell: draw the letters 4x finer than the dots and average.
       const FINE = 4;
+      const stage = field.querySelector('[data-stage]')?.getBoundingClientRect();
       let ink: Uint8ClampedArray | null = null;
       let sx = 0;
       let sy = 0;
       let sw = 0;
       let sh = 0;
+      letters = null;
       if (stage) {
         sx = Math.round((stage.left - box.left) / pitch);
         sy = Math.round((stage.top - box.top) / pitch);
         sw = Math.floor(stage.width / pitch);
         sh = Math.floor(stage.height / pitch);
+        letters = { x0: (sx - 1) * pitch, y0: (sy - 1) * pitch, x1: (sx + sw + 1) * pitch, y1: (sy + sh + 1) * pitch };
         const off = document.createElement('canvas');
         off.width = sw * FINE;
         off.height = sh * FINE;
@@ -108,7 +116,6 @@ export function HalftoneField({ text, tone = 'dark', className }: { text?: strin
         if (o && sw && sh) {
           if (text) {
             o.font = `800 ${off.height * 1.3}px ${getComputedStyle(field).getPropertyValue('--font-funnel-display') || 'sans-serif'}`;
-            o.textBaseline = 'alphabetic';
             o.fillText(text, 0, off.height * 0.96, off.width);
           } else drawWordmark(o, off.width, off.height);
           ink = o.getImageData(0, 0, off.width, off.height).data;
@@ -134,57 +141,62 @@ export function HalftoneField({ text, tone = 'dark', className }: { text?: strin
           const light = Math.max(0, 1 - r / rows) * (0.35 + (0.65 * c) / cols);
           const hot = n > 0.9;
           cells.push({
-            x: (c + 0.5) * pitch,
-            y: (r + 0.5) * pitch,
-            bg: light * (hot ? 0.45 : 0.14 + m * 0.18),
+            bg: light * (hot ? 0.3 + m * 0.35 : 0.14 + m * 0.18),
             letter: letter > 0.12 ? 0.35 + 0.6 * letter : 0,
             color: letter > 0.12 ? Math.min(PLUM - 1, Math.floor(((r - sy) / Math.max(1, sh)) * PLUM)) : hot ? EMBER : PLUM,
-            hot,
-            phase: m * 6.28,
             delay: ((c - sx) / Math.max(1, sw)) * 620 + n * 260,
           });
         }
       }
     }
 
-    function draw(now: number) {
-      if (!ctx) return;
-      const age = still ? 1e6 : now - born;
-      pointer.power += (pointer.target - pointer.power) * 0.14;
-      ripples = ripples.filter((p) => now - p.at < 1500);
-      const reach = Math.max(110, pitch * 13);
-      const buckets: number[][] = colors.map(() => []);
-      for (const cell of cells) {
-        let wave = 0;
-        for (const p of ripples) {
-          const t = now - p.at;
-          const d = Math.hypot(cell.x - p.x, cell.y - p.y) - t * 0.62;
-          if (d > -110 && d < 110) wave += Math.exp(-(d * d) / 1500) * (1 - t / 1500);
+    /** Draws the dots inside `area` as they are at `now`. */
+    function draw(area: Area, now: number) {
+      if (!ctx || !cells.length) return;
+      const c0 = Math.max(0, Math.floor(area.x0 / pitch));
+      const r0 = Math.max(0, Math.floor(area.y0 / pitch));
+      const c1 = Math.min(cols, Math.ceil(area.x1 / pitch));
+      const r1 = Math.min(rows, Math.ceil(area.y1 / pitch));
+      if (c1 <= c0 || r1 <= r0) return;
+      const age = now - lit;
+      const reach = Math.max(110, pitch * 12);
+      const buckets: number[][] = COLORS.map(() => []);
+      for (let r = r0; r < r1; r++) {
+        for (let c = c0; c < c1; c++) {
+          const cell = cells[r * cols + c];
+          const x = (c + 0.5) * pitch;
+          const y = (r + 0.5) * pitch;
+          let wave = 0;
+          for (const p of ripples) {
+            const t = now - p.at;
+            const d = Math.hypot(x - p.x, y - p.y) - t * 0.62;
+            if (d > -110 && d < 110) wave += Math.exp(-(d * d) / 1500) * Math.max(0, 1 - t / RIPPLE);
+          }
+          if (pointer.power > 0.01) {
+            const d = Math.hypot(x - pointer.x, y - pointer.y);
+            if (d < reach) wave += (1 - d / reach) ** 2 * 0.75 * pointer.power;
+          }
+          let size: number;
+          let color = cell.color;
+          if (cell.letter) {
+            const k = Math.min(1, Math.max(0, (age - cell.delay) / 520));
+            // Ease out with a small overshoot, so the letters pop into place.
+            const grow = 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2;
+            // Letters thin out as a wave passes, showing the dots they are made of.
+            size = cell.letter * grow * (1 - Math.min(0.62, wave * 0.6));
+          } else {
+            size = cell.bg + wave * 0.62;
+            if (wave > 0.3) color = HOT;
+            else if (wave > 0.1) color = EMBER;
+          }
+          const radius = Math.min(1, size) * pitch * 0.5;
+          if (radius > 0.25) buckets[color].push(x, y, radius);
         }
-        if (pointer.power > 0.01) {
-          const d = Math.hypot(cell.x - pointer.x, cell.y - pointer.y);
-          if (d < reach) wave += (1 - d / reach) ** 2 * 0.75 * pointer.power;
-        }
-        let size: number;
-        let color = cell.color;
-        if (cell.letter) {
-          const k = Math.min(1, Math.max(0, (age - cell.delay) / 520));
-          // Ease out with a small overshoot, so the letters pop into place.
-          const grow = 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2;
-          // Letters thin out as a wave passes, showing the dots they are made of.
-          size = cell.letter * grow * (1 - Math.min(0.62, wave * 0.6));
-        } else {
-          size = cell.bg * (cell.hot && !still ? 1 + 0.55 * Math.sin(now * 0.0016 + cell.phase) : 1) + wave * 0.62;
-          if (wave > 0.3) color = HOT;
-          else if (wave > 0.1) color = EMBER;
-        }
-        const radius = Math.min(1, size) * pitch * 0.5;
-        if (radius > 0.25) buckets[color].push(cell.x, cell.y, radius);
       }
-      ctx.clearRect(0, 0, width, height);
+      ctx.clearRect(c0 * pitch, r0 * pitch, (c1 - c0) * pitch, (r1 - r0) * pitch);
       buckets.forEach((dots, i) => {
         if (!dots.length) return;
-        ctx.fillStyle = colors[i];
+        ctx.fillStyle = COLORS[i];
         ctx.beginPath();
         for (let j = 0; j < dots.length; j += 3) {
           ctx.moveTo(dots[j] + dots[j + 2], dots[j + 1]);
@@ -196,19 +208,23 @@ export function HalftoneField({ text, tone = 'dark', className }: { text?: strin
 
     function loop(now: number) {
       frame = 0;
-      if (!visible) return;
-      const busy = now - born < 1600 || ripples.length > 0 || pointer.power > 0.02 || pointer.target > 0;
-      // At most a third of the time goes to drawing, so slow devices stay responsive to clicks.
-      if (now - last > (busy ? cost * 3 : Math.max(70, cost * 8)) && !('navigating' in document.documentElement.dataset)) {
-        last = now;
-        const start = performance.now();
-        draw(now);
-        cost += (performance.now() - start - cost) * 0.2;
-      }
-      frame = requestAnimationFrame(loop);
+      const lighting = now - lit < LIGHT_UP;
+      ripples = ripples.filter((p) => now - p.at < RIPPLE);
+      pointer.power += (pointer.target - pointer.power) * 0.16;
+      if (pointer.power < 0.01) pointer.power = 0;
+      // What moves now, plus what moved in the last frame and has to return to rest.
+      let moving: Area | null = lighting ? letters : null;
+      if (pointer.power) moving = join(moving, around(pointer.x, pointer.y, Math.max(110, pitch * 12)));
+      for (const p of ripples) moving = join(moving, around(p.x, p.y, (now - p.at) * 0.62 + 110));
+      const area = join(moving, dirty);
+      if (area) draw(area, now);
+      dirty = moving;
+      // A pointer that rests needs no more frames; moving it starts the loop again.
+      const settled = Math.abs(pointer.target - pointer.power) < 0.02;
+      if (lighting || ripples.length || !settled || (area && !moving)) wake();
     }
-    const start = () => {
-      if (!still && visible && !frame) frame = requestAnimationFrame(loop);
+    const wake = () => {
+      if (!frame && !still) frame = requestAnimationFrame(loop);
     };
 
     const place = (e: PointerEvent) => {
@@ -218,45 +234,61 @@ export function HalftoneField({ text, tone = 'dark', className }: { text?: strin
     const move = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
       Object.assign(pointer, place(e), { target: 1 });
+      wake();
     };
     const leave = () => {
       pointer.target = 0;
+      wake();
     };
     const down = (e: PointerEvent) => {
-      ripples = [...ripples.slice(-3), { ...place(e), at: performance.now() }];
+      ripples = [...ripples.slice(-2), { ...place(e), at: performance.now() }];
+      wake();
     };
 
-    build();
-    draw(born);
-    // With `text`, the letters need the web font.
-    if (text) document.fonts.ready.then(() => { build(); draw(performance.now()); });
-    const resize = new ResizeObserver(() => {
+    const paint = () => {
       build();
-      draw(performance.now());
+      draw(all(), performance.now());
+      wake();
+    };
+    paint();
+    // With `text`, the letters need the web font.
+    if (text) document.fonts.ready.then(paint);
+    let size = `${width}x${height}`;
+    const resize = new ResizeObserver(() => {
+      const box = canvas.getBoundingClientRect();
+      if (`${box.width}x${box.height}` === size) return;
+      size = `${box.width}x${box.height}`;
+      paint();
     });
     resize.observe(canvas);
-    const seen = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      start();
+    // Light up again when the visitor comes back. The latest entry counts: a fast scroll can report
+    // leaving and returning together.
+    let away = false;
+    const seen = new IntersectionObserver((entries) => {
+      const here = entries[entries.length - 1].isIntersecting;
+      if (here && away) {
+        lit = still ? -Infinity : performance.now();
+        ripples = [];
+        draw(all(), performance.now());
+        wake();
+      }
+      away = !here;
     });
     seen.observe(canvas);
     if (!still) {
-      born = performance.now();
       field.addEventListener('pointermove', move);
       field.addEventListener('pointerleave', leave);
       field.addEventListener('pointerdown', down);
-      start();
     }
     return () => {
       cancelAnimationFrame(frame);
-      visible = false;
       resize.disconnect();
       seen.disconnect();
       field.removeEventListener('pointermove', move);
       field.removeEventListener('pointerleave', leave);
       field.removeEventListener('pointerdown', down);
     };
-  }, [text, tone]);
+  }, [text]);
 
   return <canvas ref={ref} aria-hidden="true" className={cn('pointer-events-none absolute inset-0 -z-10 size-full', className)} />;
 }

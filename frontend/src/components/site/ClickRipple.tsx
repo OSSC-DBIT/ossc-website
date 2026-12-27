@@ -4,12 +4,13 @@ import { useEffect, useRef } from 'react';
 
 const PITCH = 11;
 const REACH = 150;
-const LIFE = 620;
+const SIZE = (REACH + PITCH) * 2;
+const LIFE = 560;
 
 /**
  * Click feedback for the whole site: a ring of banner dots that swells outward from the pointer.
- * Dots sit on one fixed grid, so overlapping clicks line up like print. Skipped in form fields,
- * for reduced motion, and over [data-field], which ripples by itself.
+ * Dots sit on one fixed grid, so clicks line up like print. Skipped in form fields, for reduced
+ * motion, and over [data-field], which ripples by itself. The canvas is only as large as the ring.
  */
 export function ClickRipple() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -18,31 +19,37 @@ export function ClickRipple() {
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let ripples: { x: number; y: number; at: number; color: string }[] = [];
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = SIZE * dpr;
+    canvas.height = SIZE * dpr;
+    ctx.scale(dpr, dpr);
     let frame = 0;
+    let at = 0;
+    // Where the grid falls relative to the click.
+    let shift = { x: 0, y: 0 };
 
     const draw = (now: number) => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ripples = ripples.filter((r) => now - r.at < LIFE);
-      for (const r of ripples) {
-        const k = Math.max(0, now - r.at) / LIFE;
-        const front = REACH * (1 - (1 - k) ** 2.4);
-        ctx.fillStyle = r.color;
-        ctx.beginPath();
-        for (let gx = Math.ceil((r.x - REACH) / PITCH); gx * PITCH <= r.x + REACH; gx++) {
-          for (let gy = Math.ceil((r.y - REACH) / PITCH); gy * PITCH <= r.y + REACH; gy++) {
-            const x = gx * PITCH;
-            const y = gy * PITCH;
-            const d = Math.hypot(x - r.x, y - r.y);
-            const size = Math.exp(-((d - front) ** 2) / 420) * (1 - k) * PITCH * 0.52;
-            if (size < 0.4) continue;
-            ctx.moveTo(x + size, y);
-            ctx.arc(x, y, size, 0, 6.2832);
-          }
-        }
-        ctx.fill();
+      const k = Math.max(0, now - at) / LIFE;
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      if (k >= 1) {
+        frame = 0;
+        canvas.style.visibility = 'hidden';
+        return;
       }
-      frame = ripples.length ? requestAnimationFrame(draw) : 0;
+      const front = REACH * (1 - (1 - k) ** 2.4);
+      const mid = SIZE / 2;
+      ctx.beginPath();
+      for (let x = shift.x; x < SIZE; x += PITCH) {
+        for (let y = shift.y; y < SIZE; y += PITCH) {
+          const d = Math.hypot(x - mid, y - mid);
+          const size = Math.exp(-((d - front) ** 2) / 420) * (1 - k) * PITCH * 0.52;
+          if (size < 0.4) continue;
+          ctx.moveTo(x + size, y);
+          ctx.arc(x, y, size, 0, 6.2832);
+        }
+      }
+      ctx.fill();
+      frame = requestAnimationFrame(draw);
     };
 
     const down = (e: PointerEvent) => {
@@ -51,15 +58,13 @@ export function ClickRipple() {
       if (el.closest('input, textarea, select, label, [contenteditable]')) return;
       const control = el.closest('a, button, summary');
       if (!control && el.closest('[data-field]')) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.round(window.innerWidth * dpr);
-      const h = Math.round(window.innerHeight * dpr);
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ripples = [...ripples.slice(-4), { x: e.clientX, y: e.clientY, at: performance.now(), color: control ? '#ffb45e' : '#e95420' }];
+      const left = e.clientX - SIZE / 2;
+      const top = e.clientY - SIZE / 2;
+      shift = { x: (((-left % PITCH) + PITCH) % PITCH) - PITCH, y: (((-top % PITCH) + PITCH) % PITCH) - PITCH };
+      ctx.fillStyle = control ? '#ffb45e' : '#e95420';
+      canvas.style.transform = `translate(${left}px, ${top}px)`;
+      canvas.style.visibility = 'visible';
+      at = performance.now();
       if (!frame) frame = requestAnimationFrame(draw);
     };
     window.addEventListener('pointerdown', down, { passive: true });
@@ -68,5 +73,10 @@ export function ClickRipple() {
       window.removeEventListener('pointerdown', down);
     };
   }, []);
-  return <canvas ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60] size-full" />;
+  // Clipped by a full-screen box, so a ring at the edge never makes the page scroll.
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
+      <canvas ref={ref} style={{ width: SIZE, height: SIZE, visibility: 'hidden' }} />
+    </div>
+  );
 }

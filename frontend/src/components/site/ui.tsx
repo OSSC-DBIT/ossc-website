@@ -5,6 +5,7 @@ import type { TeamMember } from '@/lib/team';
 import { LANG_COLORS, cn, compact, dateParts, initials, safeHref, slugify } from '@/lib/utils';
 import { projectLogo } from '@/lib/projects';
 import { absolute, breadcrumbLd } from '@/lib/seo';
+import { AuroraBackground } from '@/components/fx';
 import { DotArt } from './DotArt';
 import { HalftoneField } from './HalftoneField';
 import { JsonLd } from './JsonLd';
@@ -56,8 +57,9 @@ export type Crumb = { href: string; label: string };
 /** Top of inner pages: title and a short description on the banner's dots. */
 export function PageHero({ title, logo, intro, trail, path, children }: { title: string; logo?: string; intro?: string; trail?: Crumb[]; path: string; children?: React.ReactNode }) {
   return (
-    <section data-field className="relative isolate -mt-16 overflow-hidden border-b border-border pt-16">
+    <section data-field className="relative isolate -mt-[4.25rem] overflow-hidden border-b border-border pt-[4.25rem]">
       <JsonLd data={breadcrumbLd([...(trail ?? []), { href: path, label: title }].map((c) => ({ name: c.label, url: absolute(c.href) })))} />
+      <AuroraBackground intensity={0.6} />
       <HalftoneField className="[mask-image:linear-gradient(to_right,transparent_10%,#000_75%)]" />
       <div className="container-x pt-16 pb-14 sm:pt-24 sm:pb-20">
         {trail && (
@@ -74,7 +76,7 @@ export function PageHero({ title, logo, intro, trail, path, children }: { title:
         )}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {logo && <img src={logo} alt="" width={96} height={96} className="mb-6 size-20 animate-rise rounded-[1.25rem] object-cover sm:size-24 sm:rounded-3xl" />}
-        <h1 className="display max-w-4xl animate-rise text-[2.75rem] leading-[0.98] text-balance text-cream sm:text-7xl">{title}</h1>
+        <h1 className="display max-w-4xl animate-rise pb-1 text-[2.75rem] leading-[1.02] text-balance text-gradient sm:text-7xl">{title}</h1>
         {intro && <p className="mt-6 max-w-xl animate-rise text-lg leading-relaxed text-pretty text-muted-foreground [animation-delay:60ms] sm:text-xl">{intro}</p>}
         {children && <div className="mt-8 animate-rise [animation-delay:120ms]">{children}</div>}
       </div>
@@ -83,12 +85,12 @@ export function PageHero({ title, logo, intro, trail, path, children }: { title:
 }
 
 /** Empty list: say what will appear here and what to do meanwhile. */
-export function EmptyState({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
+export function EmptyState({ title, body, action }: { icon?: React.ElementType; title: string; body: string; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-6 border-y border-border py-10 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-6 rounded-3xl border border-dashed border-line-strong p-8 sm:flex-row sm:items-center sm:justify-between sm:p-10">
       <div className="max-w-xl">
-        <p className="text-xl font-semibold">{title}</p>
-        <p className="mt-2 leading-relaxed text-muted-foreground">{body}</p>
+        <p className="text-lg font-semibold">{title}</p>
+        <p className="mt-1.5 leading-relaxed text-muted-foreground">{body}</p>
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>
@@ -99,20 +101,25 @@ export function EventCard({ event, past = false }: { event: EventItem; past?: bo
   const p = dateParts(event.date);
   const cover = safeHref(event.coverImage);
   return (
-    <SiteLink href={`/events/${event.slug}`} className="group card card-hover flex h-full flex-col overflow-hidden">
-      <div className={cn('relative aspect-[16/9] overflow-hidden dot-field', past && 'grayscale-[60%]')}>
-        {cover && (
+    <SiteLink href={`/events/${event.slug}`} className={cn('group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card transition-colors hover:border-line-strong', past && 'opacity-80 hover:opacity-100')}>
+      <div className="relative aspect-[16/9] overflow-hidden bg-[#2c001e]">
+        {cover ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={cover} alt="" loading="lazy" className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+          <img src={cover} alt="" className="size-full object-cover transition-transform duration-700 group-hover:scale-[1.03]" />
+        ) : (
+          <div className="flex size-full flex-col justify-end bg-gradient-to-br from-[#5e2750] to-[#2c001e] p-5">
+            <span className="text-sm text-white/60">{event.category || 'Event'}</span>
+          </div>
         )}
-        <div className="absolute bottom-0 left-0 bg-brand px-4 py-2 text-brand-foreground">
-          <span className="display text-3xl leading-none">{p.day}</span> <span className="font-semibold">{p.month}</span>
+        <div className="absolute top-3 left-3 rounded-xl bg-black/55 px-3 py-1.5 text-center backdrop-blur-md">
+          <span className="block text-[11px] font-semibold text-brand">{p.month}</span>
+          <span className="block text-lg leading-none font-semibold">{p.day}</span>
         </div>
       </div>
       <div className="flex flex-1 flex-col p-5">
-        <h3 className="text-xl leading-snug font-semibold">{event.title}</h3>
-        {event.summary && <p className="mt-2 line-clamp-2 text-muted-foreground">{event.summary}</p>}
-        <p className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-5 text-sm text-faint">
+        <h3 className="text-lg leading-snug font-semibold transition-colors group-hover:text-brand">{event.title}</h3>
+        {event.summary && <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{event.summary}</p>}
+        <p className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-4 text-sm text-faint">
           <span className="inline-flex items-center gap-1.5">
             <Clock className="size-3.5" aria-hidden="true" />
             {p.weekday}, {p.time}
@@ -160,42 +167,27 @@ function LinkedinIcon(props: React.SVGProps<SVGSVGElement>) {
 
 export { GithubIcon, LinkedinIcon };
 
-/** One person: photo in club colours, name, role, and how much of their code was accepted elsewhere. */
-export function PersonCard({ person, role }: { person: TeamMember; role?: string }) {
-  const linkedin = safeHref(person.linkedin);
-  const href = person.github ? `https://github.com/${person.github}` : linkedin || safeHref(person.website);
-  const subtitle = role ?? person.role;
-  const card = 'group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card';
+/** Small card for the Members list: square photo, name, GitHub. */
+export function MemberCard({ member }: { member: TeamMember }) {
+  const href = member.github ? `https://github.com/${member.github}` : safeHref(member.linkedin) || safeHref(member.website);
   const body = (
     <>
-      <Portrait name={person.name} photo={safeHref(person.avatar)} github={person.github} className="aspect-square w-full" />
-      <span className="block p-3">
-        <span className="block text-[15px] leading-snug font-semibold text-balance [overflow-wrap:anywhere]">{person.name}</span>
-        {subtitle && <span className="block text-sm text-muted-foreground">{subtitle}</span>}
-        {person.github && person.github !== person.name && <span className="block truncate text-xs text-faint">@{person.github}</span>}
-        {Boolean(person.prCount) && (
-          <span className="mt-1 block text-xs font-semibold text-brand-strong">
-            {person.prCount} merged PR{person.prCount === 1 ? '' : 's'}
-          </span>
-        )}
-      </span>
+      <Portrait name={member.name} photo={safeHref(member.avatar)} github={member.github} className="aspect-square w-full rounded-xl ring-1 ring-border transition-shadow duration-300 group-hover:shadow-[0_0_28px_2px_rgba(233,84,32,0.45)] group-hover:ring-2 group-hover:ring-brand" />
+      <p className="mt-2 truncate text-sm font-medium transition-colors group-hover:text-brand">{member.name}</p>
+      {member.github && <p className="truncate text-xs text-faint">@{member.github}</p>}
+      {Boolean(member.prCount) && (
+        <p className="mt-0.5 text-xs text-brand">
+          {member.prCount} merged PR{member.prCount === 1 ? '' : 's'}
+        </p>
+      )}
     </>
   );
-  return (
-    <li className="min-w-0">
-      {href ? (
-        <a href={href} target="_blank" rel="noreferrer" className={cn(card, 'transition-colors hover:border-brand')}>
-          {body}
-        </a>
-      ) : (
-        <div className={card}>{body}</div>
-      )}
-      {linkedin && linkedin !== href && (
-        <a href={linkedin} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-sm text-faint hover:text-foreground" aria-label={`${person.name} on LinkedIn`}>
-          <LinkedinIcon className="size-3.5" /> LinkedIn
-        </a>
-      )}
-    </li>
+  return href ? (
+    <a href={href} target="_blank" rel="noreferrer" className="group block">
+      {body}
+    </a>
+  ) : (
+    <div className="group">{body}</div>
   );
 }
 
@@ -238,7 +230,7 @@ export function ProjectGrid({ projects }: { projects: Project[] }) {
         return (
           <li key={p._id}>
             <SiteLink href={projectPath(p)} className="group flex h-full flex-col">
-              <span className={cn('@container relative flex aspect-[12/8] items-center justify-center overflow-hidden rounded-3xl', COVERS[i % COVERS.length])}>
+              <span className={cn('@container relative flex aspect-[12/8] items-center justify-center overflow-hidden rounded-3xl shadow-[0_24px_48px_-28px_rgba(0,0,0,0.85)] transition-shadow duration-500 group-hover:shadow-[0_40px_90px_-40px_rgba(233,84,32,0.6)]', COVERS[i % COVERS.length])}>
                 <DotArt seed={p.name} className={cn('absolute inset-0 size-full transition-transform duration-700 ease-out group-hover:scale-[1.18] group-hover:-rotate-6', !logo && 'opacity-35')} />
                 {logo ? (
                   // eslint-disable-next-line @next/next/no-img-element

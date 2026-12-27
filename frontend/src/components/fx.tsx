@@ -1,9 +1,13 @@
 'use client';
 
-// Small motion helpers. Content is complete in the server HTML; both only add movement to things
+// The aurora light and small motion helpers. Content is complete in the server HTML; both only add movement to things
 // that are still below the screen when the page starts, and do nothing for reduced motion.
 
-import { useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
+import { useEffect, useRef, useState } from 'react';
+import { cn } from '@/lib/utils';
+
+const Aurora = dynamic(() => import('@/components/Aurora'), { ssr: false });
 
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -79,5 +83,30 @@ export function Counter({ value, className }: { value: number; className?: strin
     <span ref={ref} className={className}>
       {value.toLocaleString('en-IN')}
     </span>
+  );
+}
+
+/** Slow aurora light behind a hero (React Bits Aurora). Still light on phones and for reduced motion. */
+export function AuroraBackground({ className, intensity = 1 }: { className?: string; intensity?: number }) {
+  const [moving, setMoving] = useState(false);
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 640px) and (prefers-reduced-motion: no-preference)');
+    const update = () => setMoving(wide.matches);
+    update();
+    wide.addEventListener('change', update);
+    return () => wide.removeEventListener('change', update);
+  }, []);
+  return (
+    <div aria-hidden="true" className={cn('pointer-events-none absolute inset-0 -z-20 overflow-hidden', className)}>
+      <div className="glow absolute inset-0" />
+      {moving && (
+        <div className="absolute inset-x-0 top-0 h-[60%] opacity-35 [mask-image:linear-gradient(to_bottom,#000_25%,transparent)]">
+          {/* Drawn small and stretched: it is a soft blur, so it looks the same at a fraction of the work. */}
+          <Aurora colorStops={['#5e2750', '#e95420', '#7e3f9e']} amplitude={0.7 * intensity} blend={0.75} speed={0.35} dpr={0.25} />
+        </div>
+      )}
+      <div className="grid-bg absolute inset-0" />
+      <div className="noise absolute inset-0" />
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import { Header } from '@/components/site/Header';
 import { Footer } from '@/components/site/Footer';
 import { ClickRipple } from '@/components/site/ClickRipple';
+import { Lights } from '@/components/site/Lights';
 import { NavProgress } from '@/components/site/NavProgress';
 import { getSettings } from '@/lib/server-api';
 import { FALLBACK_SETTINGS } from '@/lib/fallback';
@@ -19,6 +20,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       </main>
       <Footer settings={settings} />
       <NavProgress />
+      <Lights />
       <ClickRipple />
     </div>
   );

@@ -52,12 +52,12 @@ export default async function ProjectPage(props: Props) {
       <PageHero logo={projectLogo(p)} title={p.name} intro={p.description || gh?.description} trail={[{ href: '/oss#projects', label: 'Projects' }]} path={projectPath(p)}>
         <div className="flex flex-wrap gap-3">
           {repo && (
-            <a href={repo} target="_blank" rel="noreferrer" className="btn-primary px-7 py-3.5 text-lg">
+            <a href={repo} target="_blank" rel="noreferrer" className="btn-primary px-7 py-3 text-base">
               <GithubIcon className="size-5" /> View the code
             </a>
           )}
           {site && (
-            <a href={site} target="_blank" rel="noreferrer" className="btn-ghost px-7 py-3.5 text-lg">
+            <a href={site} target="_blank" rel="noreferrer" className="btn-ghost px-7 py-3 text-base">
               Open the project <ArrowUpRight className="size-5" aria-hidden="true" />
             </a>
           )}
